@@ -57,6 +57,18 @@ class TaskRepositoryImpl implements TaskRepository {
   }
 
   @override
+  Future<Result<List<Task>>> getAll() async {
+    try {
+      final List<TaskRecord> rows = await _dao.getAll();
+      return Success<List<Task>>(
+        rows.map(TaskMapper.toDomain).toList(growable: false),
+      );
+    } on Object catch (error, stackTrace) {
+      return _databaseErr<List<Task>>(error, stackTrace);
+    }
+  }
+
+  @override
   Future<Result<Task>> getById(int id) async {
     try {
       final TaskRecord? record = await _dao.getById(id);

@@ -251,7 +251,7 @@ void main() {
 
       test('reads date, time, category and reminder from the text', () async {
         final TasksCubit cubit = buildCubit();
-        final ({int created, String? error}) r = await cubit.quickAdd(
+        final QuickAddResult r = await cubit.quickAdd(
           'Lab report tomorrow 18:00 #work 15 min before',
           defaults: const TaskDefaults(),
         );
@@ -266,7 +266,7 @@ void main() {
 
       test('every line is its own task, bullets removed', () async {
         final TasksCubit cubit = buildCubit();
-        final ({int created, String? error}) r = await cubit.quickAdd(
+        final QuickAddResult r = await cubit.quickAdd(
           '- Milk\n2) Bread today 20:00\n\n',
           defaults: const TaskDefaults(),
         );

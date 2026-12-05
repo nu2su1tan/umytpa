@@ -1,9 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:umytpa/features/reminders/data/reminder_notification_text.dart';
 import 'package:umytpa/features/tasks/domain/entities/task.dart';
 import 'package:umytpa/features/tasks/domain/entities/task_category.dart';
 
 void main() {
+  setUpAll(initializeDateFormatting);
+
   group('ReminderNotificationText', () {
     test('formats known presets', () {
       expect(
@@ -39,15 +42,19 @@ void main() {
         createdAt: DateTime.parse('2026-01-01'),
       );
 
+      final Matcher englishBody = matches(
+        RegExp(r'^Review pitch deck · due 5:00\sPM$'),
+      );
+      expect(ReminderNotificationText.bodyFor(task), englishBody);
       expect(
-        ReminderNotificationText.bodyFor(task),
-        'Review pitch deck · due 17:00',
+        ReminderNotificationText.bodyFor(task, languageCode: 'ru'),
+        'Review pitch deck · до 17:00',
       );
 
       final (:String title, :String body) =
           ReminderNotificationText.forTask(task);
       expect(title, '1 hour left');
-      expect(body, 'Review pitch deck · due 17:00');
+      expect(body, englishBody);
     });
   });
 }

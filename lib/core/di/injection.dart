@@ -1,3 +1,5 @@
+import 'dart:developer' as developer;
+
 import 'package:get_it/get_it.dart';
 
 import '../copy/profile_controller.dart';
@@ -34,7 +36,18 @@ Future<void> configureDependencies() async {
     languageCode: () => localeController.locale?.languageCode,
     profile: profile,
   );
-  await scheduler.initialize();
+  try {
+    await scheduler.initialize();
+  } on Object catch (error, stackTrace) {
+    // Without notifications the app still has to open; every scheduling call
+    // tries to initialize again.
+    developer.log(
+      'Notifications did not initialize',
+      name: 'injection',
+      error: error,
+      stackTrace: stackTrace,
+    );
+  }
 
   getIt
     ..registerSingleton<LocaleController>(localeController)

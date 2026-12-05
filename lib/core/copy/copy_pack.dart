@@ -77,7 +77,7 @@ class CopyPack {
   /// Streak chip text; `{days}` is "3 days".
   final List<String> streakChips;
 
-  /// Streak length threshold -> line (`{count}` allowed).
+  /// Streak length threshold -> line (`{days}` is "5 days").
   final Map<int, String> streakNotes;
 
   /// Weekly recap lines: `{count}` finished, `{diff}` difference.
@@ -206,7 +206,7 @@ class CopyPack {
     }
     return best == null
         ? null
-        : streakNotes[best]!.replaceAll('{count}', '$days');
+        : streakNotes[best]!.replaceAll('{days}', daysPhrase(days));
   }
 
   String recap({required int count, required int previous}) {
@@ -399,10 +399,10 @@ const CopyPack _ruFriendly = CopyPack(
   ],
   streakNotes: <int, String>{
     1: 'Первый день — поехали',
-    3: '{count} дня подряд — разгоняемся 🚀',
+    3: '{days} подряд — разгоняемся 🚀',
     7: 'Неделя огня — не сломай 🔥',
     14: 'Две недели! Это уже привычка',
-    30: '{count} дней — ты машина',
+    30: '{days} — ты машина',
   },
   recapMore: <String>[
     'За неделю закрыл {count} — это на {diff} больше, чем в прошлую 🔥',
@@ -459,10 +459,10 @@ const CopyPack _ruCalm = CopyPack(
   streakChips: <String>['{days} подряд', 'Серия: {days}'],
   streakNotes: <int, String>{
     1: 'Первый день',
-    3: '{count} дня подряд',
+    3: '{days} подряд',
     7: 'Неделя подряд',
     14: 'Две недели подряд',
-    30: '{count} дней подряд',
+    30: '{days} подряд',
   },
   recapMore: <String>[
     'За неделю выполнено задач: {count}. Это на {diff} больше, чем раньше',
@@ -514,10 +514,10 @@ const CopyPack _ruCoach = CopyPack(
   streakChips: <String>['Серия: {days}', '{days} без пропусков'],
   streakNotes: <int, String>{
     1: 'День первый. Начало положено',
-    3: '{count} дня подряд. Держи ритм',
+    3: '{days} подряд. Держи ритм',
     7: 'Неделя дисциплины',
     14: 'Две недели. Это система',
-    30: '{count} дней. Железная дисциплина',
+    30: '{days}. Железная дисциплина',
   },
   recapMore: <String>['За неделю закрыто {count}, на {diff} больше. Растёшь'],
   recapSame: <String>[
@@ -586,10 +586,10 @@ const CopyPack _enFriendly = CopyPack(
   ],
   streakNotes: <int, String>{
     1: 'Day one — let’s go',
-    3: '{count} days — warming up 🚀',
+    3: '{days} — warming up 🚀',
     7: 'A week on fire 🔥',
     14: 'Two weeks! That’s a habit',
-    30: '{count} days — you’re a machine',
+    30: '{days} — you’re a machine',
   },
   recapMore: <String>[
     'This week you finished {count} — {diff} more than last week 🔥',
@@ -646,10 +646,10 @@ const CopyPack _enCalm = CopyPack(
   streakChips: <String>['{days} in a row', 'Streak: {days}'],
   streakNotes: <int, String>{
     1: 'First day',
-    3: '{count} days in a row',
+    3: '{days} in a row',
     7: 'A week in a row',
     14: 'Two weeks in a row',
-    30: '{count} days in a row',
+    30: '{days} in a row',
   },
   recapMore: <String>[
     'This week you completed {count} tasks, {diff} more than before',
@@ -703,10 +703,10 @@ const CopyPack _enCoach = CopyPack(
   streakChips: <String>['Streak: {days}', '{days}, no misses'],
   streakNotes: <int, String>{
     1: 'Day one. A start is made',
-    3: '{count} days in a row. Hold the rhythm',
+    3: '{days} in a row. Hold the rhythm',
     7: 'A week of discipline',
     14: 'Two weeks. That’s a system',
-    30: '{count} days. Iron discipline',
+    30: '{days}. Iron discipline',
   },
   recapMore: <String>['{count} closed this week, {diff} more. You’re growing'],
   recapSame: <String>[
@@ -791,10 +791,10 @@ const CopyPack _kkFriendly = CopyPack(
   ],
   streakNotes: <int, String>{
     1: 'Бірінші күн — кеттік',
-    3: '{count} күн қатарынан — қарқын алып келеміз 🚀',
+    3: '{days} қатарынан — қарқын алып келеміз 🚀',
     7: 'Отты апта — бұзба 🔥',
     14: 'Екі апта! Бұл енді әдет',
-    30: '{count} күн — сен машинасың',
+    30: '{days} — сен машинасың',
   },
   recapMore: <String>[
     'Апта ішінде {count} тапсырма жаптың — өткен аптадан {diff} артық 🔥',
@@ -854,10 +854,10 @@ const CopyPack _kkCalm = CopyPack(
   streakChips: <String>['{days} қатарынан', 'Серия: {days}'],
   streakNotes: <int, String>{
     1: 'Бірінші күн',
-    3: '{count} күн қатарынан',
+    3: '{days} қатарынан',
     7: 'Бір апта қатарынан',
     14: 'Екі апта қатарынан',
-    30: '{count} күн қатарынан',
+    30: '{days} қатарынан',
   },
   recapMore: <String>[
     'Апта ішінде орындалған тапсырма: {count}. Бұл бұрыннан {diff} артық',
@@ -913,10 +913,10 @@ const CopyPack _kkCoach = CopyPack(
   streakChips: <String>['Серия: {days}', '{days} жіберіссіз'],
   streakNotes: <int, String>{
     1: 'Бірінші күн. Бастама жасалды',
-    3: '{count} күн қатарынан. Ырғақты сақта',
+    3: '{days} қатарынан. Ырғақты сақта',
     7: 'Тәртіп аптасы',
     14: 'Екі апта. Бұл жүйе',
-    30: '{count} күн. Темірдей тәртіп',
+    30: '{days}. Темірдей тәртіп',
   },
   recapMore: <String>[
     'Апта ішінде {count} жабылды, {diff} артық. Өсіп келесің',

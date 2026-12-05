@@ -1341,4 +1341,14 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get taskDuplicated => 'Көшірме жасалды';
+
+  @override
+  String repeatNext(String when) {
+    return 'Келесі қайталау: $when';
+  }
+
+  @override
+  String repeatNotDue(String when) {
+    return 'Бұл қайталау жоспарланған: $when. Күні келгенде белгілеңіз.';
+  }
 }

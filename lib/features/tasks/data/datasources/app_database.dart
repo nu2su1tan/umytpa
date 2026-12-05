@@ -13,7 +13,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -24,6 +24,9 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(tasks, tasks.subtasksJson);
         await m.addColumn(tasks, tasks.completedAt);
         await m.createTable(focusSessions);
+      }
+      if (from < 3) {
+        await m.addColumn(tasks, tasks.spawnedFrom);
       }
     },
   );

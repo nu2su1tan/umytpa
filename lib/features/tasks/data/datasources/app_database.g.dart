@@ -119,6 +119,17 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRecord> {
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _spawnedFromMeta = const VerificationMeta(
+    'spawnedFrom',
+  );
+  @override
+  late final GeneratedColumn<int> spawnedFrom = GeneratedColumn<int>(
+    'spawned_from',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -131,6 +142,7 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRecord> {
     repeat,
     subtasksJson,
     completedAt,
+    spawnedFrom,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -210,6 +222,15 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRecord> {
         ),
       );
     }
+    if (data.containsKey('spawned_from')) {
+      context.handle(
+        _spawnedFromMeta,
+        spawnedFrom.isAcceptableOrUnknown(
+          data['spawned_from']!,
+          _spawnedFromMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -261,6 +282,10 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRecord> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}completed_at'],
       ),
+      spawnedFrom: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}spawned_from'],
+      ),
     );
   }
 
@@ -296,6 +321,9 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
 
   /// Stored in UTC; `null` while the task is open.
   final DateTime? completedAt;
+
+  /// The repeating task whose completion created this one.
+  final int? spawnedFrom;
   const TaskRecord({
     required this.id,
     required this.title,
@@ -307,6 +335,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     required this.repeat,
     required this.subtasksJson,
     this.completedAt,
+    this.spawnedFrom,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -329,6 +358,9 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     if (!nullToAbsent || completedAt != null) {
       map['completed_at'] = Variable<DateTime>(completedAt);
     }
+    if (!nullToAbsent || spawnedFrom != null) {
+      map['spawned_from'] = Variable<int>(spawnedFrom);
+    }
     return map;
   }
 
@@ -348,6 +380,9 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
       completedAt: completedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(completedAt),
+      spawnedFrom: spawnedFrom == null && nullToAbsent
+          ? const Value.absent()
+          : Value(spawnedFrom),
     );
   }
 
@@ -371,6 +406,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
       repeat: serializer.fromJson<String>(json['repeat']),
       subtasksJson: serializer.fromJson<String>(json['subtasksJson']),
       completedAt: serializer.fromJson<DateTime?>(json['completedAt']),
+      spawnedFrom: serializer.fromJson<int?>(json['spawnedFrom']),
     );
   }
   @override
@@ -389,6 +425,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
       'repeat': serializer.toJson<String>(repeat),
       'subtasksJson': serializer.toJson<String>(subtasksJson),
       'completedAt': serializer.toJson<DateTime?>(completedAt),
+      'spawnedFrom': serializer.toJson<int?>(spawnedFrom),
     };
   }
 
@@ -403,6 +440,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     String? repeat,
     String? subtasksJson,
     Value<DateTime?> completedAt = const Value.absent(),
+    Value<int?> spawnedFrom = const Value.absent(),
   }) => TaskRecord(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -416,6 +454,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     repeat: repeat ?? this.repeat,
     subtasksJson: subtasksJson ?? this.subtasksJson,
     completedAt: completedAt.present ? completedAt.value : this.completedAt,
+    spawnedFrom: spawnedFrom.present ? spawnedFrom.value : this.spawnedFrom,
   );
   TaskRecord copyWithCompanion(TasksCompanion data) {
     return TaskRecord(
@@ -435,6 +474,9 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
       completedAt: data.completedAt.present
           ? data.completedAt.value
           : this.completedAt,
+      spawnedFrom: data.spawnedFrom.present
+          ? data.spawnedFrom.value
+          : this.spawnedFrom,
     );
   }
 
@@ -450,7 +492,8 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
           ..write('createdAt: $createdAt, ')
           ..write('repeat: $repeat, ')
           ..write('subtasksJson: $subtasksJson, ')
-          ..write('completedAt: $completedAt')
+          ..write('completedAt: $completedAt, ')
+          ..write('spawnedFrom: $spawnedFrom')
           ..write(')'))
         .toString();
   }
@@ -467,6 +510,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     repeat,
     subtasksJson,
     completedAt,
+    spawnedFrom,
   );
   @override
   bool operator ==(Object other) =>
@@ -481,7 +525,8 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
           other.createdAt == this.createdAt &&
           other.repeat == this.repeat &&
           other.subtasksJson == this.subtasksJson &&
-          other.completedAt == this.completedAt);
+          other.completedAt == this.completedAt &&
+          other.spawnedFrom == this.spawnedFrom);
 }
 
 class TasksCompanion extends UpdateCompanion<TaskRecord> {
@@ -495,6 +540,7 @@ class TasksCompanion extends UpdateCompanion<TaskRecord> {
   final Value<String> repeat;
   final Value<String> subtasksJson;
   final Value<DateTime?> completedAt;
+  final Value<int?> spawnedFrom;
   const TasksCompanion({
     this.id = const Value.absent(),
     this.title = const Value.absent(),
@@ -506,6 +552,7 @@ class TasksCompanion extends UpdateCompanion<TaskRecord> {
     this.repeat = const Value.absent(),
     this.subtasksJson = const Value.absent(),
     this.completedAt = const Value.absent(),
+    this.spawnedFrom = const Value.absent(),
   });
   TasksCompanion.insert({
     this.id = const Value.absent(),
@@ -518,6 +565,7 @@ class TasksCompanion extends UpdateCompanion<TaskRecord> {
     this.repeat = const Value.absent(),
     this.subtasksJson = const Value.absent(),
     this.completedAt = const Value.absent(),
+    this.spawnedFrom = const Value.absent(),
   }) : title = Value(title),
        dueAt = Value(dueAt),
        category = Value(category),
@@ -533,6 +581,7 @@ class TasksCompanion extends UpdateCompanion<TaskRecord> {
     Expression<String>? repeat,
     Expression<String>? subtasksJson,
     Expression<DateTime>? completedAt,
+    Expression<int>? spawnedFrom,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -546,6 +595,7 @@ class TasksCompanion extends UpdateCompanion<TaskRecord> {
       if (repeat != null) 'repeat': repeat,
       if (subtasksJson != null) 'subtasks_json': subtasksJson,
       if (completedAt != null) 'completed_at': completedAt,
+      if (spawnedFrom != null) 'spawned_from': spawnedFrom,
     });
   }
 
@@ -560,6 +610,7 @@ class TasksCompanion extends UpdateCompanion<TaskRecord> {
     Value<String>? repeat,
     Value<String>? subtasksJson,
     Value<DateTime?>? completedAt,
+    Value<int?>? spawnedFrom,
   }) {
     return TasksCompanion(
       id: id ?? this.id,
@@ -572,6 +623,7 @@ class TasksCompanion extends UpdateCompanion<TaskRecord> {
       repeat: repeat ?? this.repeat,
       subtasksJson: subtasksJson ?? this.subtasksJson,
       completedAt: completedAt ?? this.completedAt,
+      spawnedFrom: spawnedFrom ?? this.spawnedFrom,
     );
   }
 
@@ -610,6 +662,9 @@ class TasksCompanion extends UpdateCompanion<TaskRecord> {
     if (completedAt.present) {
       map['completed_at'] = Variable<DateTime>(completedAt.value);
     }
+    if (spawnedFrom.present) {
+      map['spawned_from'] = Variable<int>(spawnedFrom.value);
+    }
     return map;
   }
 
@@ -625,7 +680,8 @@ class TasksCompanion extends UpdateCompanion<TaskRecord> {
           ..write('createdAt: $createdAt, ')
           ..write('repeat: $repeat, ')
           ..write('subtasksJson: $subtasksJson, ')
-          ..write('completedAt: $completedAt')
+          ..write('completedAt: $completedAt, ')
+          ..write('spawnedFrom: $spawnedFrom')
           ..write(')'))
         .toString();
   }
@@ -968,6 +1024,7 @@ typedef $$TasksTableCreateCompanionBuilder =
       Value<String> repeat,
       Value<String> subtasksJson,
       Value<DateTime?> completedAt,
+      Value<int?> spawnedFrom,
     });
 typedef $$TasksTableUpdateCompanionBuilder =
     TasksCompanion Function({
@@ -981,6 +1038,7 @@ typedef $$TasksTableUpdateCompanionBuilder =
       Value<String> repeat,
       Value<String> subtasksJson,
       Value<DateTime?> completedAt,
+      Value<int?> spawnedFrom,
     });
 
 class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
@@ -1039,6 +1097,11 @@ class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
 
   ColumnFilters<DateTime> get completedAt => $composableBuilder(
     column: $table.completedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get spawnedFrom => $composableBuilder(
+    column: $table.spawnedFrom,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -1101,6 +1164,11 @@ class $$TasksTableOrderingComposer
     column: $table.completedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get spawnedFrom => $composableBuilder(
+    column: $table.spawnedFrom,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$TasksTableAnnotationComposer
@@ -1147,6 +1215,11 @@ class $$TasksTableAnnotationComposer
     column: $table.completedAt,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get spawnedFrom => $composableBuilder(
+    column: $table.spawnedFrom,
+    builder: (column) => column,
+  );
 }
 
 class $$TasksTableTableManager
@@ -1187,6 +1260,7 @@ class $$TasksTableTableManager
                 Value<String> repeat = const Value.absent(),
                 Value<String> subtasksJson = const Value.absent(),
                 Value<DateTime?> completedAt = const Value.absent(),
+                Value<int?> spawnedFrom = const Value.absent(),
               }) => TasksCompanion(
                 id: id,
                 title: title,
@@ -1198,6 +1272,7 @@ class $$TasksTableTableManager
                 repeat: repeat,
                 subtasksJson: subtasksJson,
                 completedAt: completedAt,
+                spawnedFrom: spawnedFrom,
               ),
           createCompanionCallback:
               ({
@@ -1211,6 +1286,7 @@ class $$TasksTableTableManager
                 Value<String> repeat = const Value.absent(),
                 Value<String> subtasksJson = const Value.absent(),
                 Value<DateTime?> completedAt = const Value.absent(),
+                Value<int?> spawnedFrom = const Value.absent(),
               }) => TasksCompanion.insert(
                 id: id,
                 title: title,
@@ -1222,6 +1298,7 @@ class $$TasksTableTableManager
                 repeat: repeat,
                 subtasksJson: subtasksJson,
                 completedAt: completedAt,
+                spawnedFrom: spawnedFrom,
               ),
           withReferenceMapper: (p0) => p0
               .map(

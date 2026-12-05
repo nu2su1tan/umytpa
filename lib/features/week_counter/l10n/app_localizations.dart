@@ -2319,6 +2319,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Copy created'**
   String get taskDuplicated;
+
+  /// No description provided for @repeatNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next repeat: {when}'**
+  String repeatNext(String when);
+
+  /// No description provided for @repeatNotDue.
+  ///
+  /// In en, this message translates to:
+  /// **'This repeat is scheduled for {when}. Mark it when the day comes.'**
+  String repeatNotDue(String when);
 }
 
 class _AppLocalizationsDelegate

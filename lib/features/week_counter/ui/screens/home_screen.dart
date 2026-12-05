@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/calendar_date.dart';
@@ -11,6 +10,7 @@ import '../../l10n/app_localizations.dart';
 import '../../l10n/award_copy.dart';
 import '../../l10n/jokes.dart';
 import '../../l10n/labels.dart';
+import '../../services/widget_sync.dart';
 import '../../state/app_controller.dart';
 import '../kit/app_page.dart';
 import '../kit/buttons.dart';
@@ -56,8 +56,15 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!_visible) return;
       final now = _controller.clock();
+      if (!_visible) {
+        // Hidden: only keep the state current, so time off that starts now
+        // is still celebrated.
+        if (!now.isBefore(_controller.snapshot.validUntil)) {
+          _controller.recompute();
+        }
+        return;
+      }
       if (!now.isBefore(_controller.snapshot.validUntil)) {
         _controller.recompute();
       } else {
@@ -185,11 +192,8 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // There is no iOS widget yet, so the tip is Android-only.
   bool get _showWidgetTip =>
-      !_controller.prefs.widgetTipDone &&
-      !kIsWeb &&
-      defaultTargetPlatform == TargetPlatform.android;
+      !_controller.prefs.widgetTipDone && HomeWidgetSync.isSupported;
 
   /// The one notice worth showing under the timer, most urgent first.
   Widget? _hint(

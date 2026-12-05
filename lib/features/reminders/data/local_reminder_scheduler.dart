@@ -1,12 +1,12 @@
 import 'dart:developer' as developer;
 import 'dart:io';
-import 'dart:ui' show PlatformDispatcher;
+import 'dart:ui' show Locale, PlatformDispatcher;
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
-
 
 import '../../../core/utils/time_format.dart';
 
@@ -53,8 +53,14 @@ class LocalReminderScheduler implements ReminderScheduler {
     }
 
     tz_data.initializeTimeZones();
-    final TimezoneInfo info = await FlutterTimezone.getLocalTimezone();
-    tz.setLocalLocation(tz.getLocation(info.identifier));
+    try {
+      final TimezoneInfo info = await FlutterTimezone.getLocalTimezone();
+      tz.setLocalLocation(tz.getLocation(info.identifier));
+    } on Object catch (error, stackTrace) {
+      // A zone name the database does not know must not stop the app.
+      // Times are converted as instants, so UTC still rings on time.
+      _err(error, stackTrace);
+    }
 
     const AndroidInitializationSettings androidSettings =
         AndroidInitializationSettings('@mipmap/ic_launcher');
@@ -231,8 +237,19 @@ class LocalReminderScheduler implements ReminderScheduler {
     ).alarm(taskTitle: task.title, seed: task.id, name: p.name);
   }
 
-  String get _lang =>
-      languageCode?.call() ?? PlatformDispatcher.instance.locale.languageCode;
+  /// Always one of the app's languages: date formats exist only for those,
+  /// and an unknown one would fail the whole reminder.
+  String get _lang {
+    final String? chosen = languageCode?.call();
+    final Iterable<String> wanted = <String>[
+      ?chosen,
+      for (final Locale l in PlatformDispatcher.instance.locales)
+        l.languageCode,
+    ];
+    return wanted.firstWhere(_supported.contains, orElse: () => 'en');
+  }
+
+  static const Set<String> _supported = <String>{'en', 'ru', 'kk'};
 
   /// iOS plays a notification sound once and for at most 30 seconds, so the
   /// alarm is repeated every [_repeatEvery] until the user reacts.
@@ -391,28 +408,35 @@ class LocalReminderScheduler implements ReminderScheduler {
     return cleared;
   }
 
-  /// Rings the deadline alarm again after [delay] (the "+10 min" button).
+  /// Rings again after [delay] (the "+10 min" button). Snoozing the early
+  /// reminder ([kind] is [kindReminder]) leaves the deadline alarm alone.
   Future<void> snooze({
     required int taskId,
     required String title,
     required String body,
     required Duration delay,
+    String? kind,
   }) async {
     try {
       await initialize();
       final String lang = _lang;
-      await cancelRepeats(taskId);
-      await _plugin.cancel(id: _alarmId(taskId));
-      await _plugin.cancel(id: taskId);
+      final bool reminder = kind == kindReminder;
+      final String chain = reminder ? kindReminder : kindAlarm;
+      final int id = reminder ? taskId : _alarmId(taskId);
+      await cancelRepeats(taskId, kind: chain);
+      await _plugin.cancel(id: id);
+      final ({bool granted, AndroidScheduleMode mode}) env =
+          await _environment();
       await _ring(
-        id: _alarmId(taskId),
+        id: id,
         at: DateTime.now().add(delay),
         title: title,
         body: body,
-        mode: AndroidScheduleMode.exactAllowWhileIdle,
+        mode: env.mode,
         taskId: taskId,
-        kind: kindAlarm,
+        kind: chain,
         lang: lang,
+        repeat: !reminder,
       );
     } on Object catch (error, stackTrace) {
       _err(error, stackTrace);
@@ -452,7 +476,9 @@ class LocalReminderScheduler implements ReminderScheduler {
               error: result.failure,
             );
           }
-        } else {
+        } else if (task.isDone && task.dueAt.isAfter(now)) {
+          // Only a task finished ahead of time can still have something
+          // waiting. An overdue open task may hold a snoozed alarm.
           await cancel(task.id);
         }
       }
@@ -594,7 +620,7 @@ class LocalReminderScheduler implements ReminderScheduler {
     await initialize();
 
     if (Platform.isAndroid) {
-      if (_fullScreenRequested) {
+      if (_fullScreenRequested || await _fullScreenWasRequested()) {
         return ReminderPermissionStatus.granted;
       }
       return ReminderPermissionStatus.fullScreenMissing;
@@ -609,6 +635,10 @@ class LocalReminderScheduler implements ReminderScheduler {
 
     if (Platform.isAndroid) {
       _fullScreenRequested = true;
+      await (await SharedPreferences.getInstance()).setBool(
+        _fullScreenKey,
+        true,
+      );
       final AndroidFlutterLocalNotificationsPlugin? android = _plugin
           .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin
@@ -623,6 +653,12 @@ class LocalReminderScheduler implements ReminderScheduler {
     return ReminderPermissionStatus.granted;
   }
 
+  static const String _fullScreenKey = 'full_screen_requested';
+
+  /// Remembered, so the explanation is not shown again after every restart.
+  Future<bool> _fullScreenWasRequested() async =>
+      (await SharedPreferences.getInstance()).getBool(_fullScreenKey) ?? false;
+
   static const int _focusEndId = 2000000000;
 
   @override
@@ -633,6 +669,11 @@ class LocalReminderScheduler implements ReminderScheduler {
   }) async {
     try {
       await initialize();
+      final ({bool granted, AndroidScheduleMode mode}) env =
+          await _environment();
+      if (!env.granted) {
+        return;
+      }
       await _plugin.zonedSchedule(
         id: _focusEndId,
         title: title,
@@ -641,7 +682,7 @@ class LocalReminderScheduler implements ReminderScheduler {
         notificationDetails: detailsFactory.createReminderDetails(
           withActions: false,
         ),
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        androidScheduleMode: env.mode,
       );
     } on Object catch (error, stackTrace) {
       _err(error, stackTrace);

@@ -25,8 +25,12 @@ final class TasksLoaded extends TasksState {
     required this.sections,
     required this.selectedCategory,
     required this.collapsedSections,
+    this.asOf,
   });
 
+  /// The hour the list was built for. Labels such as "tomorrow" and the
+  /// greeting depend on it, so a new hour must repaint the screen.
+  final DateTime? asOf;
   final List<Task> allTasks;
   final List<TaskSection> sections;
   final TaskCategory? selectedCategory;
@@ -43,6 +47,7 @@ final class TasksLoaded extends TasksState {
     Set<TaskSectionKind>? collapsedSections,
   }) {
     return TasksLoaded(
+      asOf: asOf,
       allTasks: allTasks ?? this.allTasks,
       sections: sections ?? this.sections,
       selectedCategory: selectedCategory != null
@@ -58,6 +63,7 @@ final class TasksLoaded extends TasksState {
     sections,
     selectedCategory,
     collapsedSections,
+    asOf,
   ];
 }
 

@@ -42,6 +42,8 @@ class CreateTask {
       subtasks: input.subtasks
           .where((s) => s.title.trim().isNotEmpty)
           .toList(growable: false),
+      completedAt: input.completedAt,
+      spawnedFrom: input.spawnedFrom,
     );
 
     final Result<Task> created = await repository.create(normalized);

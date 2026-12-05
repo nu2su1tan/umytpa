@@ -127,6 +127,13 @@ extension TaskL10n on AppLocalizations {
     return reminderBeforeMinutes(minutes);
   }
 
+  /// Like [dueLabel], but names today too: "Today, 19:00".
+  String dayAndTime(DateTime at, {required DateTime now}) {
+    return DateTimeUtils.isSameCalendarDay(at, now)
+        ? dueOnDate(dateToday, _hm(localeName).format(at))
+        : dueLabel(at, now: now);
+  }
+
   String dueLabel(DateTime dueAt, {required DateTime now}) {
     final DateTime local = dueAt.toLocal();
     final String time = _hm(localeName).format(local);
@@ -134,9 +141,7 @@ extension TaskL10n on AppLocalizations {
     if (DateTimeUtils.isSameCalendarDay(local, now)) {
       return time;
     }
-    final DateTime yesterday = DateTimeUtils.startOfDay(
-      now,
-    ).subtract(const Duration(days: 1));
+    final DateTime yesterday = DateTime(now.year, now.month, now.day - 1);
     if (DateTimeUtils.isSameCalendarDay(local, yesterday)) {
       return dueYesterday(time);
     }

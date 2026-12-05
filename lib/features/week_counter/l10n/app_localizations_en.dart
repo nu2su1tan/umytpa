@@ -1350,4 +1350,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get taskDuplicated => 'Copy created';
+
+  @override
+  String repeatNext(String when) {
+    return 'Next repeat: $when';
+  }
+
+  @override
+  String repeatNotDue(String when) {
+    return 'This repeat is scheduled for $when. Mark it when the day comes.';
+  }
 }

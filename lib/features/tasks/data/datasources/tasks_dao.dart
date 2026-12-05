@@ -16,6 +16,13 @@ class TasksDao extends DatabaseAccessor<AppDatabase> with _$TasksDaoMixin {
         .watch();
   }
 
+  Future<List<TaskRecord>> getAll() {
+    return (select(tasks)..orderBy(<OrderClauseGenerator<Tasks>>[
+          (Tasks t) => OrderingTerm.asc(t.dueAt),
+        ]))
+        .get();
+  }
+
   Future<TaskRecord?> getById(int id) {
     return (select(
       tasks,

@@ -49,7 +49,8 @@ class SmartInput extends Equatable {
   ];
 }
 
-/// Understands dates, times, `#categories` and repeats in Russian and English.
+/// Understands dates, times, `#categories` and repeats in Russian, Kazakh and
+/// English.
 abstract final class SmartInputParser {
   static const String _l = r'(?<![\p{L}\p{N}])';
   static const String _r = r'(?![\p{L}\p{N}])';
@@ -59,54 +60,91 @@ abstract final class SmartInputParser {
 
   static final Map<TaskCategory, RegExp> _categories = <TaskCategory, RegExp>{
     TaskCategory.study: RegExp(
-      r'#(?:учёба|учеба|учёбе|study|учеб\p{L}*)(?![\p{L}\p{N}])',
+      r'#(?:учёба|учеба|учёбе|study|оқу|учеб\p{L}*)(?![\p{L}\p{N}])',
       caseSensitive: false,
       unicode: true,
     ),
     TaskCategory.work: RegExp(
-      r'#(?:работа|работе|work)(?![\p{L}\p{N}])',
+      r'#(?:работа|работе|work|жұмыс)(?![\p{L}\p{N}])',
       caseSensitive: false,
       unicode: true,
     ),
     TaskCategory.personal: RegExp(
-      r'#(?:личное|личный|personal|home|дом)(?![\p{L}\p{N}])',
+      r'#(?:личное|личный|personal|home|дом|жеке)(?![\p{L}\p{N}])',
       caseSensitive: false,
       unicode: true,
     ),
     TaskCategory.other: RegExp(
-      r'#(?:другое|прочее|other)(?![\p{L}\p{N}])',
+      r'#(?:другое|прочее|other|басқа)(?![\p{L}\p{N}])',
       caseSensitive: false,
       unicode: true,
     ),
   };
 
   static final RegExp _weekdaysRepeat = _re(
-    r'по\s+будням|каждый\s+будний\s+день|every\s+weekday|weekdays',
+    r'по\s+будням|каждый\s+будний\s+день|every\s+weekday|weekdays|жұмыс\s+күндері',
   );
   static final RegExp _dailyRepeat = _re(
-    r'каждый\s+день|ежедневно|every\s*day|daily',
+    r'каждый\s+день|ежедневно|every\s*day|daily|күн\s+сайын|күнде',
   );
   static final RegExp _weeklyRepeat = _re(
-    r'каждую\s+неделю|еженедельно|every\s+week|weekly',
+    r'каждую\s+неделю|еженедельно|every\s+week|weekly|апта\s+сайын',
+  );
+
+  // "каждую пятницу", "every monday": weekly, on the day that follows. Only
+  // the word "every" is removed; the day itself is read as the date.
+  static final RegExp _everyWeekday = _re(
+    r'(?:каждый|каждую|каждое|every|әр)(?=\s+(?:понедельник|вторник|среду|'
+    r'четверг|пятницу|субботу|воскресенье|monday|tuesday|wednesday|thursday|'
+    r'friday|saturday|sunday|дүйсенбі|сейсенбі|сәрсенбі|бейсенбі|жұма|сенбі|'
+    r'жексенбі))',
   );
 
   static final RegExp _afterTomorrow = _re(
-    r'послезавтра|day\s+after\s+tomorrow',
+    r'послезавтра|day\s+after\s+tomorrow|бүрсігүні|арғы\s+күні',
   );
-  static final RegExp _tomorrow = _re('завтра|tomorrow');
-  static final RegExp _today = _re('сегодня|today');
+  static final RegExp _tomorrow = _re('завтра|tomorrow|ертең');
+  static final RegExp _today = _re('сегодня|today|бүгін');
   static final RegExp _inDays = _re(
     r'через\s+(\d{1,2})\s+(?:дн\p{L}*|день)|in\s+(\d{1,2})\s+days?',
   );
 
+  // "sat" and "sun" are ordinary English words, so they count only after "on".
   static final List<(RegExp, int)> _weekdays = <(RegExp, int)>[
-    (_re(r'(?:в\s+|on\s+)?(?:понедельник|пн|monday|mon)'), DateTime.monday),
-    (_re(r'(?:во?\s+)?(?:вторник|вт|tuesday|tue)'), DateTime.tuesday),
-    (_re(r'(?:в\s+)?(?:среду|среда|ср|wednesday|wed)'), DateTime.wednesday),
-    (_re(r'(?:в\s+)?(?:четверг|чт|thursday|thu)'), DateTime.thursday),
-    (_re(r'(?:в\s+)?(?:пятницу|пятница|пт|friday|fri)'), DateTime.friday),
-    (_re(r'(?:в\s+)?(?:субботу|суббота|сб|saturday|sat)'), DateTime.saturday),
-    (_re(r'(?:в\s+)?(?:воскресенье|вс|sunday|sun)'), DateTime.sunday),
+    (
+      _re(r'(?:в\s+|on\s+)?(?:понедельник|пн|monday|mon)|дүйсенбі(?:\s+күні)?'),
+      DateTime.monday,
+    ),
+    (
+      _re(r'(?:во?\s+|on\s+)?(?:вторник|вт|tuesday|tue)|сейсенбі(?:\s+күні)?'),
+      DateTime.tuesday,
+    ),
+    (
+      _re(
+        r'(?:в\s+|on\s+)?(?:среду|среда|ср|wednesday|wed)|сәрсенбі(?:\s+күні)?',
+      ),
+      DateTime.wednesday,
+    ),
+    (
+      _re(r'(?:в\s+|on\s+)?(?:четверг|чт|thursday|thu)|бейсенбі(?:\s+күні)?'),
+      DateTime.thursday,
+    ),
+    (
+      _re(r'(?:в\s+|on\s+)?(?:пятницу|пятница|пт|friday|fri)|жұма(?:\s+күні)?'),
+      DateTime.friday,
+    ),
+    (
+      _re(
+        r'(?:в\s+)?(?:субботу|суббота|сб)|(?:on\s+)?saturday|on\s+sat|сенбі(?:\s+күні)?',
+      ),
+      DateTime.saturday,
+    ),
+    (
+      _re(
+        r'(?:в\s+)?(?:воскресенье|вс)|(?:on\s+)?sunday|on\s+sun|жексенбі(?:\s+күні)?',
+      ),
+      DateTime.sunday,
+    ),
   ];
 
   // "за 15 минут", "за час", "за полчаса", "15 min before".
@@ -115,6 +153,16 @@ abstract final class SmartInputParser {
   );
   static final RegExp _remindBeforeEn = _re(
     r'(?:remind\s+me\s+)?(\d{1,3})\s*(min\p{L}*|hours?|hrs?|days?)\s+before',
+  );
+
+  // "15 минут бұрын", "бір сағат бұрын".
+  static final RegExp _remindBeforeKk = _re(
+    r'(?:(\d{1,3})\s*(минут|мин|сағат|күн)|(жарты\s+сағат|бір\s+сағат))\s+бұрын',
+  );
+
+  // "20 минуттан кейін", "бір сағаттан кейін".
+  static final RegExp _inMinutesKk = _re(
+    r'(?:(\d{1,3})\s*(минуттан|мин|сағаттан|күннен)|(жарты\s+сағаттан|бір\s+сағаттан|бір\s+аптадан))\s+кейін',
   );
 
   // "через 20 минут", "через час", "in 2 hours", "in an hour".
@@ -127,23 +175,31 @@ abstract final class SmartInputParser {
 
   // Parts of the day, used only when no clock time was written.
   static final List<(RegExp, int)> _dayParts = <(RegExp, int)>[
-    (_re(r'утром|in\s+the\s+morning|this\s+morning'), 9),
-    (_re(r'днём|днем|in\s+the\s+afternoon'), 14),
-    (_re(r'вечером|in\s+the\s+evening|this\s+evening'), 19),
-    (_re(r'ночью|tonight'), 22),
+    (_re(r'утром|in\s+the\s+morning|this\s+morning|таңертең'), 9),
+    (_re(r'днём|днем|in\s+the\s+afternoon|түсте'), 14),
+    (_re(r'вечером|in\s+the\s+evening|this\s+evening|кешке'), 19),
+    (_re(r'ночью|tonight|түнде'), 22),
   ];
 
-  // "18:00", "at 6:15pm" and, only after a preposition, "в 18.30". A bare
-  // "2.50" is a price or a version, not a time.
+  // With "вечером" a small hour means the evening one: "вечером в 7".
+  static final RegExp _evening = _re(
+    r'вечером|in\s+the\s+evening|this\s+evening|tonight|кешке',
+  );
+
+  // "18:00", "at 6:15pm", "сағат 18:00-де" and, only after a preposition,
+  // "в 18.30". A bare "2.50" is a price or a version, not a time.
   static final RegExp _clock = RegExp(
-    '$_l(?:(?:в|во|at|by|до|к)\\s+(\\d{1,2})[:.](\\d{2})|(\\d{1,2}):(\\d{2}))'
-    '\\s*(am|pm)?$_r',
+    '$_l(?:(?:в|во|at|by|до|к|сағат)\\s+(\\d{1,2})[:.](\\d{2})|(\\d{1,2}):(\\d{2}))'
+    '(?:\\s*(am|pm)|\\s+(утра|дня|вечера|ночи)|-?(?:де|да|те|та))?$_r',
     caseSensitive: false,
     unicode: true,
   );
-  // "в 9", "at 6 pm", "6pm"
+  // "в 9", "at 6 pm", "6pm", "в 7 вечера", "7 утра", "сағат 9-да"
   static final RegExp _hourOnly = RegExp(
-    '$_l(?:(?:(?:в|во|at|by|к)\\s+(\\d{1,2})(?:\\s*(am|pm))?)|(?:(\\d{1,2})\\s*(am|pm)))$_r',
+    '$_l(?:(?:(?:в|во|at|by|к|сағат)\\s+(\\d{1,2})'
+    '(?:\\s*(am|pm)|\\s+(утра|дня|вечера|ночи)|-?(?:де|да|те|та))?)'
+    '|(?:(\\d{1,2})\\s*(am|pm))'
+    '|(?:(\\d{1,2})\\s+(утра|вечера|ночи)))$_r',
     caseSensitive: false,
     unicode: true,
   );
@@ -182,15 +238,27 @@ abstract final class SmartInputParser {
       }
     }
 
+    if (repeat == null) {
+      final RegExpMatch? every = _everyWeekday.firstMatch(text);
+      if (every != null) {
+        repeat = RepeatRule.weekly;
+        text = strip(every);
+      }
+    }
+
     Duration? remindBefore;
-    for (final RegExp re in <RegExp>[_remindBeforeRu, _remindBeforeEn]) {
+    for (final RegExp re in <RegExp>[
+      _remindBeforeRu,
+      _remindBeforeKk,
+      _remindBeforeEn,
+    ]) {
       final RegExpMatch? rm = re.firstMatch(text);
       if (rm == null) {
         continue;
       }
-      final Duration? d = re == _remindBeforeRu
-          ? _ruBefore(rm)
-          : _unit(int.parse(rm.group(1)!), rm.group(2)!);
+      final Duration? d = re == _remindBeforeEn
+          ? _unit(int.parse(rm.group(1)!), rm.group(2)!)
+          : _wordBefore(rm);
       if (d != null) {
         remindBefore = d;
         text = strip(rm);
@@ -204,7 +272,11 @@ abstract final class SmartInputParser {
 
     // "in 20 minutes" fixes the exact moment, so no other date or time is
     // looked for.
-    for (final RegExp re in <RegExp>[_inMinutesRu, _inMinutesEn]) {
+    for (final RegExp re in <RegExp>[
+      _inMinutesRu,
+      _inMinutesKk,
+      _inMinutesEn,
+    ]) {
       final RegExpMatch? rel = re.firstMatch(text);
       if (rel == null) {
         continue;
@@ -215,8 +287,10 @@ abstract final class SmartInputParser {
           .replaceAll(RegExp(r'\s+'), ' ');
       final Duration? d = word != null
           ? switch (word) {
-              'полчаса' || 'half an hour' => const Duration(minutes: 30),
-              'час' || 'an hour' => const Duration(hours: 1),
+              'полчаса' ||
+              'half an hour' ||
+              'жарты сағаттан' => const Duration(minutes: 30),
+              'час' || 'an hour' || 'бір сағаттан' => const Duration(hours: 1),
               _ => const Duration(days: 7),
             }
           : _unit(int.parse(rel.group(1)!), rel.group(2)!);
@@ -265,30 +339,44 @@ abstract final class SmartInputParser {
       }
     }
 
+    // Whether the hour was written in 24-hour or unmarked form, so a word
+    // like "вечером" elsewhere in the line may still move it to the evening.
+    bool unmarked = false;
     final RegExpMatch? clock = _clock.firstMatch(text);
     if (clock != null) {
       final int? h = _to24(
         int.parse(clock.group(1) ?? clock.group(3)!),
         clock.group(5),
+        clock.group(6),
       );
       final int mi = int.parse(clock.group(2) ?? clock.group(4)!);
       if (h != null && mi < 60) {
         hour = h;
         minute = mi;
+        unmarked = clock.group(5) == null && clock.group(6) == null;
         text = strip(clock);
       }
     }
     if (hour == null) {
       final RegExpMatch? ho = _hourOnly.firstMatch(text);
       if (ho != null) {
-        final int raw = int.parse(ho.group(1) ?? ho.group(3)!);
-        final String? ap = ho.group(2) ?? ho.group(4);
-        final int? h = _to24(raw, ap);
+        final int raw = int.parse(ho.group(1) ?? ho.group(4) ?? ho.group(6)!);
+        final String? ap = ho.group(2) ?? ho.group(5);
+        final String? part = ho.group(3) ?? ho.group(7);
+        final int? h = _to24(raw, ap, part);
         if (h != null) {
           hour = h;
           minute = 0;
+          unmarked = ap == null && part == null;
           text = strip(ho);
         }
+      }
+    }
+    if (unmarked && hour! >= 1 && hour < 12) {
+      final RegExpMatch? evening = _evening.firstMatch(text);
+      if (evening != null) {
+        hour += 12;
+        text = strip(evening);
       }
     }
 
@@ -339,10 +427,11 @@ abstract final class SmartInputParser {
       )
       .trim();
 
-  static Duration? _ruBefore(RegExpMatch m) {
+  /// "за час", "за полчаса", "бір сағат бұрын" and their numbered forms.
+  static Duration? _wordBefore(RegExpMatch m) {
     final String? word = m.group(3)?.toLowerCase();
     if (word != null) {
-      return word == 'час'
+      return word == 'час' || word.startsWith('бір')
           ? const Duration(hours: 1)
           : const Duration(minutes: 30);
     }
@@ -358,21 +447,34 @@ abstract final class SmartInputParser {
       return Duration(minutes: n);
     }
     if (u.startsWith('час') ||
+        u.startsWith('сағ') ||
         u == 'ч' ||
         u.startsWith('hour') ||
         u.startsWith('hr') ||
         u == 'h') {
       return Duration(hours: n);
     }
-    if (u.startsWith('дн') || u == 'день' || u.startsWith('day')) {
+    if (u.startsWith('дн') ||
+        u == 'день' ||
+        u.startsWith('күн') ||
+        u.startsWith('day')) {
       return Duration(days: n);
     }
     return null;
   }
 
-  static int? _to24(int h, String? ampm) {
+  static int? _to24(int h, String? ampm, String? partOfDay) {
     if (ampm == null) {
-      return h <= 23 ? h : null;
+      if (h > 23) {
+        return null;
+      }
+      return switch (partOfDay?.toLowerCase()) {
+        'вечера' when h < 12 => h + 12,
+        'дня' when h <= 6 => h + 12,
+        'ночи' when h >= 9 && h < 12 => h + 12,
+        'ночи' || 'утра' when h == 12 => 0,
+        _ => h,
+      };
     }
     if (h < 1 || h > 12) {
       return null;

@@ -1,6 +1,7 @@
 import AVFoundation
 import Flutter
 import UIKit
+import flutter_local_notifications
 import UserNotifications
 #if canImport(AlarmKit)
 import ActivityKit
@@ -15,6 +16,11 @@ import SwiftUI
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     // Show notifications while the app is in the foreground.
+    // The notification buttons run in a background engine, which has no
+    // plugins (database, settings, time zone) unless they are registered.
+    FlutterLocalNotificationsPlugin.setPluginRegistrantCallback { registry in
+      GeneratedPluginRegistrant.register(with: registry)
+    }
     if #available(iOS 10.0, *) {
       UNUserNotificationCenter.current().delegate = self as UNUserNotificationCenterDelegate
     }

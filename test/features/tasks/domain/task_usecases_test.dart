@@ -210,6 +210,9 @@ void main() {
     test('cancels reminder when marked done', () async {
       final Task done = buildTask(isDone: true);
       when(
+        () => repository.getById(1),
+      ).thenAnswer((_) async => Success<Task>(buildTask()));
+      when(
         () => repository.setDone(id: 1, isDone: true, now: now),
       ).thenAnswer((_) async => Success<Task>(done));
 
@@ -235,6 +238,13 @@ void main() {
         createdAt: now,
         repeat: RepeatRule.daily,
       );
+      final Task open = done.copyWith(isDone: false);
+      when(
+        () => repository.getById(1),
+      ).thenAnswer((_) async => Success<Task>(open));
+      when(
+        () => repository.getAll(),
+      ).thenAnswer((_) async => Success<List<Task>>(<Task>[open]));
       when(
         () => repository.setDone(id: 1, isDone: true, now: now),
       ).thenAnswer((_) async => Success<Task>(done));
@@ -281,8 +291,8 @@ void main() {
         () => repository.getById(1),
       ).thenAnswer((_) async => Success<Task>(done));
       when(
-        () => repository.watchAll(),
-      ).thenAnswer((_) => Stream<List<Task>>.value(<Task>[done, spawned]));
+        () => repository.getAll(),
+      ).thenAnswer((_) async => Success<List<Task>>(<Task>[done, spawned]));
       when(
         () => repository.delete(2),
       ).thenAnswer((_) async => const Success<void>(null));
@@ -303,7 +313,7 @@ void main() {
       final Task open = buildTask();
       when(
         () => repository.getById(1),
-      ).thenAnswer((_) async => Success<Task>(open));
+      ).thenAnswer((_) async => Success<Task>(buildTask(isDone: true)));
       when(
         () => repository.setDone(id: 1, isDone: false, now: now),
       ).thenAnswer((_) async => Success<Task>(open));

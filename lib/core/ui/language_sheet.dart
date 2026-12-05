@@ -54,11 +54,13 @@ class _LanguageOptions extends StatelessWidget {
     Future<void> choose(Locale? locale) async {
       final NavigatorState navigator = Navigator.of(context);
       await controller.setLocale(locale);
-      // Notification text is fixed when it is scheduled, so redo it.
-      await getIt<RescheduleAllReminders>()();
-      if (navigator.mounted) {
+      // Close first: rescheduling takes a while, and popping after the user
+      // has already closed the sheet would close the screen under it.
+      if (context.mounted) {
         navigator.pop();
       }
+      // Notification text is fixed when it is scheduled, so redo it.
+      await getIt<RescheduleAllReminders>()();
     }
 
     return ListenableBuilder(

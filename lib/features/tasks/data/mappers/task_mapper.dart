@@ -25,6 +25,7 @@ abstract final class TaskMapper {
       ),
       subtasks: decodeSubtasks(record.subtasksJson),
       completedAt: record.completedAt?.toLocal(),
+      spawnedFrom: record.spawnedFrom,
     );
   }
 
@@ -58,6 +59,9 @@ abstract final class TaskMapper {
       createdAt: now.toUtc(),
       repeat: Value<String>(task.repeat.name),
       subtasksJson: Value<String>(encodeSubtasks(task.subtasks)),
+      isDone: Value<bool>(task.completedAt != null),
+      completedAt: Value<DateTime?>(task.completedAt?.toUtc()),
+      spawnedFrom: Value<int?>(task.spawnedFrom),
     );
   }
 
@@ -73,6 +77,7 @@ abstract final class TaskMapper {
       repeat: task.repeat.name,
       subtasksJson: encodeSubtasks(task.subtasks),
       completedAt: task.completedAt?.toUtc(),
+      spawnedFrom: task.spawnedFrom,
     );
   }
 }

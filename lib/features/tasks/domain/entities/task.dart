@@ -16,6 +16,7 @@ class Task extends Equatable {
     this.repeat = RepeatRule.none,
     this.subtasks = const <Subtask>[],
     this.completedAt,
+    this.spawnedFrom,
   });
 
   final int id;
@@ -32,6 +33,9 @@ class Task extends Equatable {
 
   /// When the task was last marked done; `null` while open.
   final DateTime? completedAt;
+
+  /// Id of the repeating task whose completion created this one.
+  final int? spawnedFrom;
 
   int get subtasksDone => subtasks.where((Subtask s) => s.isDone).length;
 
@@ -61,6 +65,7 @@ class Task extends Equatable {
       repeat: repeat ?? this.repeat,
       subtasks: subtasks ?? this.subtasks,
       completedAt: completedAt != null ? completedAt() : this.completedAt,
+      spawnedFrom: spawnedFrom,
     );
   }
 
@@ -76,6 +81,7 @@ class Task extends Equatable {
     repeat,
     subtasks,
     completedAt,
+    spawnedFrom,
   ];
 }
 
@@ -88,6 +94,8 @@ class NewTask extends Equatable {
     required this.remindBefore,
     this.repeat = RepeatRule.none,
     this.subtasks = const <Subtask>[],
+    this.completedAt,
+    this.spawnedFrom,
   });
 
   final String title;
@@ -97,6 +105,10 @@ class NewTask extends Equatable {
   final RepeatRule repeat;
   final List<Subtask> subtasks;
 
+  /// Set only when putting back a task that was already finished.
+  final DateTime? completedAt;
+  final int? spawnedFrom;
+
   @override
   List<Object?> get props => <Object?>[
     title,
@@ -105,5 +117,7 @@ class NewTask extends Equatable {
     remindBefore,
     repeat,
     subtasks,
+    completedAt,
+    spawnedFrom,
   ];
 }

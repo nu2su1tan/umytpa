@@ -7,8 +7,8 @@ import '../entities/task_section.dart';
 /// Rules:
 /// - Overdue: incomplete tasks with [Task.dueAt] strictly before [now]
 /// - Today / Tomorrow / Later: by calendar day of [Task.dueAt]
-/// - Completed incomplete-past: completed tasks whose due day is before today
-/// - Completed tasks due today/tomorrow/later stay in those sections (at end)
+/// - Completed tasks due today stay in Today (at end)
+/// - All other completed tasks, past or future, go to Completed
 /// - Empty sections are omitted
 class GroupTasksByDate {
   const GroupTasksByDate();
@@ -22,11 +22,13 @@ class GroupTasksByDate {
     final List<Task> today = <Task>[];
     final List<Task> tomorrow = <Task>[];
     final List<Task> later = <Task>[];
-    final List<Task> completedPast = <Task>[];
+    final List<Task> completed = <Task>[];
 
     for (final Task task in tasks) {
-      if (task.isDone && task.dueAt.isBefore(todayStart)) {
-        completedPast.add(task);
+      if (task.isDone &&
+          (task.dueAt.isBefore(todayStart) ||
+              !task.dueAt.isBefore(tomorrowStart))) {
+        completed.add(task);
         continue;
       }
 
@@ -59,10 +61,10 @@ class GroupTasksByDate {
         ),
       if (later.isNotEmpty)
         TaskSection(kind: TaskSectionKind.later, tasks: _sortSection(later)),
-      if (completedPast.isNotEmpty)
+      if (completed.isNotEmpty)
         TaskSection(
           kind: TaskSectionKind.completed,
-          tasks: _sortCompleted(completedPast),
+          tasks: _sortCompleted(completed),
         ),
     ];
   }

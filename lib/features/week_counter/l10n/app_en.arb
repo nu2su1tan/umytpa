@@ -795,5 +795,9 @@
         "type": "int"
       }
     }
-  }
+  },
+  "repeatNext": "Next repeat: {when}",
+  "@repeatNext": {"placeholders": {"when": {"type": "String"}}},
+  "repeatNotDue": "This repeat is scheduled for {when}. Mark it when the day comes.",
+  "@repeatNotDue": {"placeholders": {"when": {"type": "String"}}}
 }

@@ -24,6 +24,7 @@ import '../../domain/usecases/update_task.dart';
 import '../../domain/usecases/watch_tasks.dart';
 import '../../../reminders/data/local_reminder_scheduler.dart';
 import '../../../reminders/domain/usecases/reschedule_all_reminders.dart';
+import '../../data/datasources/app_database.dart';
 import '../../data/external_entry.dart';
 import '../../data/task_widget_sync.dart';
 import '../widgets/quick_add_bar.dart';
@@ -110,10 +111,16 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
       case EntryKind.share:
         await TaskFormSheet.show(context, initialTitle: entry.text);
       case EntryKind.add:
-        final ({int created, String? error}) r = await _cubit.quickAdd(
-          entry.text!,
-        );
-        if (!mounted || r.created == 0) {
+        final QuickAddResult r = await _cubit.quickAdd(entry.text!);
+        if (!mounted) {
+          return;
+        }
+        // What could not be saved opens in the form instead of vanishing.
+        if (r.rest.isNotEmpty) {
+          await TaskFormSheet.show(context, initialTitle: r.rest);
+          return;
+        }
+        if (r.created == 0) {
           return;
         }
         ScaffoldMessenger.of(context)
@@ -136,6 +143,8 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       unawaited(ExternalEntries.pull());
       unawaited(_stopRinging());
+      final AppDatabase database = getIt<AppDatabase>();
+      database.markTablesUpdated(database.allTables);
       _cubit.start();
       _stats.refresh();
     }
@@ -157,7 +166,11 @@ class _TasksPageBody extends StatelessWidget {
   const _TasksPageBody();
 
   Future<void> _openCreate(BuildContext context) async {
-    final TaskFormResult? result = await TaskFormSheet.show(context);
+    final TasksState state = context.read<TasksCubit>().state;
+    final TaskFormResult? result = await TaskFormSheet.show(
+      context,
+      category: state is TasksLoaded ? state.selectedCategory : null,
+    );
     if (!context.mounted) {
       return;
     }
@@ -239,8 +252,6 @@ class TasksView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final DateTime current = now ?? DateTime.now();
-
     return Scaffold(
       backgroundColor: context.tokens.bg,
       body: Stack(
@@ -260,7 +271,8 @@ class TasksView extends StatelessWidget {
                   ),
                   TasksLoaded() => _LoadedBody(
                     state: state,
-                    now: current,
+                    // Read on every rebuild, so the day can roll over.
+                    now: now ?? DateTime.now(),
                     onAddTask: onAddTask,
                     onEditTask: onEditTask,
                   ),
@@ -342,7 +354,9 @@ class _LoadedBody extends StatelessWidget {
           LanguageButton(),
         ],
       ),
-      bottomPadding: AppGlassTabBar.bottomPaddingOf(context),
+      // Room for the add button too, so it never covers the last card.
+      bottomPadding:
+          AppGlassTabBar.bottomPaddingOf(context) + AppGlassFab.size + 24,
       children: <Widget>[
         Padding(
           padding: const EdgeInsets.fromLTRB(
@@ -462,12 +476,8 @@ class _LoadedBody extends StatelessWidget {
                     onToggleCollapsed: () {
                       context.read<TasksCubit>().toggleSection(section.kind);
                     },
-                    onToggleDone: (Task task) {
-                      if (!task.isDone) {
-                        _cheer(context, task);
-                      }
-                      context.read<TasksCubit>().toggleDone(task);
-                    },
+                    onToggleDone: (Task task) =>
+                        unawaited(_onToggle(context, task)),
                     onTapTask: (Task task) => onEditTask?.call(task),
                     onDeleteTask: (Task task) => _onDelete(context, task),
                     onFocusTask: (Task task) =>
@@ -481,25 +491,50 @@ class _LoadedBody extends StatelessWidget {
     );
   }
 
-  /// A short pat on the back; a bigger one for the last task of the day.
-  void _cheer(BuildContext context, Task done) {
-    final TodayProgress p = TodayProgress.of(state.allTasks, now: now);
-    final bool counted =
-        DateTimeUtils.isSameCalendarDay(done.dueAt, now) ||
-        done.dueAt.isBefore(now);
-    final bool last = counted && p.left == 1;
-    final String text = context.copy.cheer(
-      name: context.profile.name,
-      last: last,
-    );
-    ScaffoldMessenger.of(context)
+  Future<void> _onToggle(BuildContext context, Task task) async {
+    final TasksCubit cubit = context.read<TasksCubit>();
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final AppLocalizations l10n = context.l10n;
+    // Worded before saving: "last one for today" is about the list as it is.
+    final String cheer = _cheerFor(context, task);
+    final ToggleOutcome outcome = await cubit.toggleDone(task);
+    final String? text = switch (outcome) {
+      ToggleOutcome.completed when task.repeat.repeats =>
+        '$cheer\n${l10n.repeatNext(l10n.dayAndTime(task.repeat.nextAfter(task.dueAt, now: DateTime.now()), now: DateTime.now()))}',
+      ToggleOutcome.completed => cheer,
+      ToggleOutcome.repeatNotDue => l10n.repeatNotDue(
+        l10n.dayAndTime(task.dueAt, now: DateTime.now()),
+      ),
+      _ => null,
+    };
+    if (text == null) {
+      return;
+    }
+    messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(text),
-          duration: const Duration(milliseconds: 1600),
+          duration: Duration(
+            milliseconds:
+                outcome == ToggleOutcome.completed && !task.repeat.repeats
+                ? 1600
+                : 3000,
+          ),
         ),
       );
+  }
+
+  /// A short pat on the back; a bigger one for the last task of the day.
+  String _cheerFor(BuildContext context, Task done) {
+    final TodayProgress p = TodayProgress.of(state.allTasks, now: now);
+    final bool counted =
+        DateTimeUtils.isSameCalendarDay(done.dueAt, now) ||
+        done.dueAt.isBefore(now);
+    return context.copy.cheer(
+      name: context.profile.name,
+      last: counted && p.left == 1,
+    );
   }
 
   Future<void> _onDuplicate(BuildContext context, Task task) async {

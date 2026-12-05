@@ -1373,4 +1373,14 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get taskDuplicated => 'Копия создана';
+
+  @override
+  String repeatNext(String when) {
+    return 'Следующий повтор: $when';
+  }
+
+  @override
+  String repeatNotDue(String when) {
+    return 'Этот повтор запланирован: $when. Отметьте, когда придёт день.';
+  }
 }

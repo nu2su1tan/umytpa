@@ -126,7 +126,12 @@ class TaskFormCubit extends Cubit<TaskFormState> {
     if (title == null || title.trim().isEmpty || isEdit) {
       return;
     }
-    titleChanged(title.trim());
+    // Shared text can span lines and run long; a title can do neither.
+    String clean = title.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (clean.length > TaskInputValidator.maxTitleLength) {
+      clean = clean.substring(0, TaskInputValidator.maxTitleLength).trimRight();
+    }
+    titleChanged(clean);
   }
 
   void titleChanged(String title) {
@@ -170,13 +175,17 @@ class TaskFormCubit extends Cubit<TaskFormState> {
       return;
     }
     final DateTime base = smart.date ?? current.dueAt;
-    final DateTime dueAt = DateTime(
+    DateTime dueAt = DateTime(
       base.year,
       base.month,
       base.day,
       smart.hour ?? current.dueAt.hour,
       smart.minute ?? current.dueAt.minute,
     );
+    // "Today" without a time must not land on an hour that has gone by.
+    if (smart.date != null && !smart.hasTime && dueAt.isBefore(_now())) {
+      dueAt = DateTimeUtils.nextRoundedHour(_now());
+    }
     final TaskCategory category = smart.category ?? current.category;
     final RepeatRule repeat = smart.repeat ?? current.repeat;
     emit(

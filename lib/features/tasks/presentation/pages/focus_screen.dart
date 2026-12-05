@@ -15,6 +15,7 @@ import '../../domain/entities/focus_session.dart';
 import '../../domain/entities/task.dart';
 import '../cubit/stats_cubit.dart';
 import '../cubit/tasks_cubit.dart';
+import '../utils/task_l10n.dart';
 
 /// A Pomodoro-style timer, optionally tied to one task.
 class FocusScreen extends StatefulWidget {
@@ -56,6 +57,7 @@ class _FocusScreenState extends State<FocusScreen> {
   Timer? _ticker;
   Duration _left = Duration.zero;
   int _savedMinutes = 0;
+  bool _finishing = false;
 
   @override
   void dispose() {
@@ -91,6 +93,11 @@ class _FocusScreenState extends State<FocusScreen> {
   }
 
   Future<void> _finish(int minutes) async {
+    // A second tap on "stop" must not save the session twice.
+    if (_finishing || _phase != _Phase.running) {
+      return;
+    }
+    _finishing = true;
     _ticker?.cancel();
     final StatsCubit stats = context.read<StatsCubit>();
     await _scheduler.cancelFocusEnd();
@@ -108,6 +115,7 @@ class _FocusScreenState extends State<FocusScreen> {
     }
     unawaited(HapticFeedback.heavyImpact());
     setState(() {
+      _finishing = false;
       _phase = _Phase.finished;
       _savedMinutes = minutes;
     });
@@ -127,6 +135,12 @@ class _FocusScreenState extends State<FocusScreen> {
 
     return PopScope(
       canPop: _phase != _Phase.running,
+      // The system back button stops the timer, like the close button.
+      onPopInvokedWithResult: (bool didPop, Object? _) {
+        if (!didPop) {
+          unawaited(_stop());
+        }
+      },
       child: Scaffold(
         backgroundColor: t.bg,
         body: SafeArea(
@@ -206,6 +220,26 @@ class _FocusScreenState extends State<FocusScreen> {
     );
   }
 
+  Future<void> _markDone(Task task) async {
+    final TasksCubit tasks = context.read<TasksCubit>();
+    final NavigatorState navigator = Navigator.of(context);
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final AppLocalizations l10n = context.l10n;
+    final ToggleOutcome outcome = await tasks.toggleDone(task);
+    if (outcome == ToggleOutcome.repeatNotDue) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            l10n.repeatNotDue(l10n.dayAndTime(task.dueAt, now: DateTime.now())),
+          ),
+        ),
+      );
+    }
+    if (mounted) {
+      navigator.pop();
+    }
+  }
+
   Widget _buildAction(BuildContext context, AppLocalizations l10n) {
     switch (_phase) {
       case _Phase.choosing:
@@ -225,10 +259,7 @@ class _FocusScreenState extends State<FocusScreen> {
           children: <Widget>[
             if (task != null && !task.isDone)
               FilledButton(
-                onPressed: () {
-                  unawaited(context.read<TasksCubit>().toggleDone(task));
-                  Navigator.of(context).pop();
-                },
+                onPressed: () => unawaited(_markDone(task)),
                 child: Text(l10n.focusMarkTaskDone),
               ),
             TextButton(

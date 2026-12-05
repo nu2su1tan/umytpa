@@ -9,6 +9,9 @@ abstract interface class TaskRepository {
 
   Stream<List<Task>> watchAll();
 
+  /// Every task, once. For decisions that need the list as it is now.
+  Future<Result<List<Task>>> getAll();
+
   Future<Result<Task>> getById(int id);
 
   Future<Result<Task>> create(NewTask task);

@@ -8,6 +8,7 @@ import '../../../../core/ui/language_sheet.dart';
 import '../../l10n/app_localizations.dart';
 import '../../l10n/labels.dart';
 import '../../models/work_schedule.dart';
+import '../../services/widget_sync.dart';
 import '../../state/app_controller.dart';
 import '../kit/app_page.dart';
 import '../kit/buttons.dart';
@@ -293,7 +294,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 title: l10n.addWidget,
                 onTap: _controller.widgetSync.pinWidget,
               ),
-            if (android)
+            if (HomeWidgetSync.isSupported)
               GroupRow(
                 icon: Icons.widgets_rounded,
                 title: l10n.widgetsTitle,

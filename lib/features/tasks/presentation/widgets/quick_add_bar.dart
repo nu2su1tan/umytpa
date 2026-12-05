@@ -11,6 +11,7 @@ import '../../../week_counter/ui/theme/tokens.dart';
 import '../../data/voice_input.dart';
 import '../../domain/usecases/parse_smart_input.dart';
 import '../../domain/usecases/quick_times.dart';
+import '../cubit/tasks_cubit.dart';
 import '../utils/task_l10n.dart';
 
 /// One line to add a task: type (or dictate) "Call mom in 20 min", press
@@ -20,10 +21,7 @@ class QuickAddBar extends StatefulWidget {
   const QuickAddBar({required this.onSubmit, this.initialText, super.key});
 
   /// Creates the tasks; returns how many were made and the first error.
-  final Future<({int created, String? error})> Function(
-    String text,
-    QuickTimeKind? time,
-  )
+  final Future<QuickAddResult> Function(String text, QuickTimeKind? time)
   onSubmit;
   final String? initialText;
 
@@ -40,6 +38,10 @@ class _QuickAddBarState extends State<QuickAddBar> {
   bool _busy = false;
   bool _permissionAsked = false;
   String _textBeforeVoice = '';
+
+  /// Grows with every dictation and send, so late words from an earlier
+  /// recording cannot refill a line that was already sent.
+  int _voiceSession = 0;
 
   @override
   void initState() {
@@ -63,14 +65,12 @@ class _QuickAddBarState extends State<QuickAddBar> {
       return;
     }
     setState(() => _busy = true);
+    _voiceSession++;
     if (_listening) {
       await _voice.stop();
     }
     await _askNotificationsOnce();
-    final ({int created, String? error}) result = await widget.onSubmit(
-      text,
-      _time,
-    );
+    final QuickAddResult result = await widget.onSubmit(text, _time);
     if (!mounted) {
       return;
     }
@@ -78,7 +78,7 @@ class _QuickAddBarState extends State<QuickAddBar> {
       _busy = false;
       _listening = false;
       if (result.created > 0) {
-        _controller.clear();
+        _controller.text = result.rest;
         _time = null;
       }
     });
@@ -121,10 +121,11 @@ class _QuickAddBarState extends State<QuickAddBar> {
       return;
     }
     _textBeforeVoice = _controller.text.trim();
+    final int session = ++_voiceSession;
     final bool ok = await _voice.start(
       languageCode: context.l10n.localeName,
       onText: (String words, {required bool isFinal}) {
-        if (!mounted) {
+        if (!mounted || session != _voiceSession) {
           return;
         }
         final String joined = _textBeforeVoice.isEmpty

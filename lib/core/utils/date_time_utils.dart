@@ -6,11 +6,12 @@ abstract final class DateTimeUtils {
   }
 
   static DateTime startOfTomorrow(DateTime now) {
-    return startOfDay(now).add(const Duration(days: 1));
+    // Calendar arithmetic: adding 24 hours breaks on daylight-saving days.
+    return DateTime(now.year, now.month, now.day + 1);
   }
 
   static DateTime startOfDayAfterTomorrow(DateTime now) {
-    return startOfDay(now).add(const Duration(days: 2));
+    return DateTime(now.year, now.month, now.day + 2);
   }
 
   static bool isSameCalendarDay(DateTime a, DateTime b) {

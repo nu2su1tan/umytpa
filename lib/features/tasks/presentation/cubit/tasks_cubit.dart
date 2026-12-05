@@ -20,6 +20,13 @@ import '../../domain/usecases/update_task.dart';
 import '../../domain/usecases/watch_tasks.dart';
 import 'tasks_state.dart';
 
+/// What ticking a task led to, so the screen can say the right thing.
+enum ToggleOutcome { completed, reopened, repeatNotDue, ignored, failed }
+
+/// What the quick-add line produced; [rest] holds the lines that were not
+/// saved, so the user does not lose them.
+typedef QuickAddResult = ({int created, String? error, String rest});
+
 class TasksCubit extends Cubit<TasksState> {
   TasksCubit({
     required this.watchTasks,
@@ -47,6 +54,8 @@ class TasksCubit extends Cubit<TasksState> {
   };
   List<Task> _allTasks = const <Task>[];
   Timer? _clock;
+  final Set<int> _toggling = <int>{};
+  final Set<int> _deleted = <int>{};
 
   void start() {
     if (state is! TasksLoaded) {
@@ -89,23 +98,48 @@ class TasksCubit extends Cubit<TasksState> {
     _emitLoaded();
   }
 
-  Future<void> toggleDone(Task task) async {
-    final Result<Task> result = await toggleTaskDone(
-      id: task.id,
-      isDone: !task.isDone,
-      now: _now(),
-    );
-    if (result case Err<Task>(:final failure)) {
-      emit(TasksFailure(failure.message));
-      _emitLoaded();
+  Future<ToggleOutcome> toggleDone(Task task) async {
+    // A second tap before the first is saved must not count.
+    if (!_toggling.add(task.id)) {
+      return ToggleOutcome.ignored;
+    }
+    try {
+      final Result<Task> result = await toggleTaskDone(
+        id: task.id,
+        isDone: !task.isDone,
+        now: _now(),
+      );
+      if (result case Err<Task>(:final failure)) {
+        if (failure.message == ToggleTaskDone.repeatNotDueMessage) {
+          return ToggleOutcome.repeatNotDue;
+        }
+        emit(TasksFailure(failure.message));
+        _emitLoaded();
+        return ToggleOutcome.failed;
+      }
+      return task.isDone ? ToggleOutcome.reopened : ToggleOutcome.completed;
+    } finally {
+      _toggling.remove(task.id);
     }
   }
 
   /// Deletes the task. Returns the removed task so the UI can offer Undo.
   Future<Task?> deleteTask(Task task) async {
+    // The swiped card must leave the list at once; cancelling its reminders
+    // takes a while.
+    final List<Task> before = _allTasks;
+    _deleted.add(task.id);
+    _allTasks = _allTasks
+        .where((Task t) => t.id != task.id)
+        .toList(growable: false);
+    if (state is TasksLoaded) {
+      _emitLoaded();
+    }
     final Result<void> result = await deleteTaskUseCase(task.id);
     return result.fold(
       onErr: (failure) {
+        _deleted.remove(task.id);
+        _allTasks = before;
         emit(TasksFailure(failure.message));
         _emitLoaded();
         return null;
@@ -153,8 +187,9 @@ class TasksCubit extends Cubit<TasksState> {
   /// Creates tasks from the quick-add line. Every non-empty line is a task,
   /// so a pasted list becomes several. What the text does not say comes from
   /// the chosen [time] chip, then from the last-used defaults.
-  /// Returns how many tasks were created and the first error, if any.
-  Future<({int created, String? error})> quickAdd(
+  /// Returns how many tasks were created, the first error, if any, and the
+  /// lines that failed.
+  Future<QuickAddResult> quickAdd(
     String text, {
     QuickTimeKind? time,
     TaskDefaults? defaults,
@@ -163,6 +198,7 @@ class TasksCubit extends Cubit<TasksState> {
     final TaskDefaults d = defaults ?? await TaskDefaults.load();
     int created = 0;
     String? error;
+    final List<String> rest = <String>[];
     for (final String line in text.split(RegExp(r'[\r\n]+'))) {
       final String raw = line
           .replaceFirst(RegExp(r'^\s*(?:[-*•]|\d+[.)])\s+'), '')
@@ -176,7 +212,8 @@ class TasksCubit extends Cubit<TasksState> {
         NewTask(
           title: title,
           dueAt: _quickDueAt(smart, time, now),
-          category: smart.category ?? d.category,
+          // A task added while a filter is on must show up under it.
+          category: smart.category ?? _selectedCategory ?? d.category,
           remindBefore: smart.remindBefore ?? d.remindBefore,
           repeat: smart.repeat ?? RepeatRule.none,
         ),
@@ -187,9 +224,10 @@ class TasksCubit extends Cubit<TasksState> {
           created++;
         case Err<Task>(:final failure):
           error ??= failure.message;
+          rest.add(line.trim());
       }
     }
-    return (created: created, error: error);
+    return (created: created, error: error, rest: rest.join('\n'));
   }
 
   DateTime _quickDueAt(SmartInput smart, QuickTimeKind? chip, DateTime now) {
@@ -242,6 +280,8 @@ class TasksCubit extends Cubit<TasksState> {
   }
 
   Future<void> undoDelete(Task task) async {
+    // A finished task is put back finished, without being ticked again:
+    // ticking would count it today and create its next repeat once more.
     final Result<Task> result = await createTask(
       NewTask(
         title: task.title,
@@ -250,24 +290,23 @@ class TasksCubit extends Cubit<TasksState> {
         remindBefore: task.remindBefore,
         repeat: task.repeat,
         subtasks: task.subtasks,
+        completedAt: task.isDone ? (task.completedAt ?? _now()) : null,
+        spawnedFrom: task.spawnedFrom,
       ),
       now: _now(),
       restoring: true,
     );
-    switch (result) {
-      case Err<Task>(:final failure):
-        emit(TasksFailure(failure.message));
-        _emitLoaded();
-      case Success<Task>(:final value):
-        // Keep a finished task finished.
-        if (task.isDone) {
-          await toggleTaskDone(id: value.id, isDone: true, now: _now());
-        }
+    if (result case Err<Task>(:final failure)) {
+      emit(TasksFailure(failure.message));
+      _emitLoaded();
     }
   }
 
   void _onTasks(List<Task> tasks) {
-    _allTasks = tasks;
+    _deleted.removeWhere((int id) => !tasks.any((Task t) => t.id == id));
+    _allTasks = tasks
+        .where((Task t) => !_deleted.contains(t.id))
+        .toList(growable: false);
     _emitLoaded();
   }
 
@@ -278,10 +317,12 @@ class TasksCubit extends Cubit<TasksState> {
               .where((Task t) => t.category == _selectedCategory)
               .toList(growable: false);
 
+    final DateTime now = _now();
     emit(
       TasksLoaded(
+        asOf: DateTime(now.year, now.month, now.day, now.hour),
         allTasks: _allTasks,
-        sections: groupTasksByDate(filtered, now: _now()),
+        sections: groupTasksByDate(filtered, now: now),
         selectedCategory: _selectedCategory,
         collapsedSections: Set<TaskSectionKind>.of(_collapsedSections),
       ),

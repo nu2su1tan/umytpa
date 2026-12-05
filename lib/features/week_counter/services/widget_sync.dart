@@ -27,8 +27,10 @@ class HomeWidgetSync implements WidgetSync {
       'com.example.week_counter.WeekCounterWidgetProvider';
   static const _system = MethodChannel('week_counter/system');
 
-  /// iOS has no widget extension yet, so only Android is supported.
-  static bool get isSupported => !kIsWeb && Platform.isAndroid;
+  /// Neither platform ships the countdown widget yet: iOS has no extension
+  /// and the Android project has no provider named [androidName] (only the
+  /// task widget). Turn this on together with the native widget.
+  static bool get isSupported => false;
 
   static Future<void> init() async {}
 

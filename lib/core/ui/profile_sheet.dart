@@ -60,6 +60,8 @@ class _ProfileFormState extends State<_ProfileForm> {
   @override
   void initState() {
     super.initState();
+    _openedWithTone = _profile.tone;
+    _openedWithName = _profile.name;
     AlarmSound.load().then((AlarmSound s) {
       if (mounted) {
         setState(() => _sound = s);
@@ -87,26 +89,37 @@ class _ProfileFormState extends State<_ProfileForm> {
 
   Future<void> _resetSound() async {
     await AlarmSound.reset();
-    setState(() => _sound = AlarmSound.builtIn);
+    if (mounted) {
+      setState(() => _sound = AlarmSound.builtIn);
+    }
     await getIt<RescheduleAllReminders>()();
   }
 
+  late final CopyTone _openedWithTone;
+  late final String? _openedWithName;
+
+  // Saved however the sheet is closed: button, cross, swipe or tap outside.
   @override
   void dispose() {
+    final ProfileController profile = _profile;
+    final String name = _name.text;
+    final String? oldName = _openedWithName;
+    final CopyTone oldTone = _openedWithTone;
+    // After this frame: saving notifies widgets, which is not allowed while
+    // the tree is being torn down.
+    scheduleMicrotask(() async {
+      await profile.setName(name);
+      await profile.markAsked();
+      // Notification wording depends on the name and tone.
+      if (profile.name != oldName || profile.tone != oldTone) {
+        await getIt<RescheduleAllReminders>()();
+      }
+    });
     _name.dispose();
     super.dispose();
   }
 
-  Future<void> _finish() async {
-    final NavigatorState navigator = Navigator.of(context);
-    await _profile.setName(_name.text);
-    await _profile.markAsked();
-    // Notification wording depends on the name and tone.
-    await getIt<RescheduleAllReminders>()();
-    if (navigator.mounted) {
-      navigator.pop();
-    }
-  }
+  void _finish() => Navigator.of(context).pop();
 
   @override
   Widget build(BuildContext context) {

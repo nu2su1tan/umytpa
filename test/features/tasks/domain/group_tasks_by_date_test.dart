@@ -150,6 +150,25 @@ void main() {
       expect(sections.single.kind, TaskSectionKind.today);
     });
 
+    test('tasks finished ahead of time go to Completed', () {
+      final DateTime now = DateTime(2026, 10, 30, 12);
+      final List<TaskSection> sections = groupTasks(
+        <Task>[
+          _task(id: 1, dueAt: DateTime(2026, 10, 31, 10), isDone: true),
+          _task(id: 2, dueAt: DateTime(2026, 11, 9, 10), isDone: true),
+          _task(id: 3, dueAt: DateTime(2026, 11, 10, 10)),
+        ],
+        now: now,
+      );
+
+      expect(
+        sections.map((TaskSection s) => s.kind),
+        <TaskSectionKind>[TaskSectionKind.later, TaskSectionKind.completed],
+      );
+      expect(sections.first.tasks.map((Task t) => t.id), <int>[3]);
+      expect(sections.last.tasks.map((Task t) => t.id), <int>[2, 1]);
+    });
+
     test('omits empty sections', () {
       final DateTime now = DateTime(2026, 10, 30, 12);
       final List<TaskSection> sections = groupTasks(

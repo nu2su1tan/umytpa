@@ -51,7 +51,8 @@ class ProfileController extends ChangeNotifier {
   /// Whether the "what should I call you" sheet has been shown.
   bool get asked => _asked;
 
-  static Future<ProfileController> load() async {
+  /// [recordOpen] is false for background work, which is not a visit.
+  static Future<ProfileController> load({bool recordOpen = true}) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     final int? last = prefs.getInt(_lastOpenKey);
     final DateTime now = DateTime.now();
@@ -69,7 +70,9 @@ class ProfileController extends ChangeNotifier {
           : DateTime.fromMillisecondsSinceEpoch(last),
       launchedAt: now,
     );
-    await prefs.setInt(_lastOpenKey, now.millisecondsSinceEpoch);
+    if (recordOpen) {
+      await prefs.setInt(_lastOpenKey, now.millisecondsSinceEpoch);
+    }
     return controller;
   }
 

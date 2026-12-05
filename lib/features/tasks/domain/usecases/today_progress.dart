@@ -12,7 +12,7 @@ class TodayProgress extends Equatable {
     required this.overdue,
   });
 
-  /// Tasks due today that are finished.
+  /// Finished tasks due today, plus overdue ones finished today.
   final int done;
 
   /// Tasks due today plus open overdue ones.
@@ -38,7 +38,12 @@ class TodayProgress extends Equatable {
     for (final Task task in tasks) {
       final bool dueToday = DateTimeUtils.isSameCalendarDay(task.dueAt, now);
       if (task.isDone) {
-        if (dueToday) {
+        final DateTime? at = task.completedAt;
+        final bool caughtUp =
+            at != null &&
+            DateTimeUtils.isSameCalendarDay(at, now) &&
+            task.dueAt.isBefore(now);
+        if (dueToday || caughtUp) {
           done++;
           total++;
         }

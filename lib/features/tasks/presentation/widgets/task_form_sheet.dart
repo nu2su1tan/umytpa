@@ -38,6 +38,7 @@ abstract final class TaskFormSheet {
     Task? task,
     ReminderPreset defaultReminder = ReminderPreset.defaultPreset,
     String? initialTitle,
+    TaskCategory? category,
   }) async {
     // A new task starts with what was picked last time.
     final TaskDefaults defaults = task == null
@@ -64,7 +65,8 @@ abstract final class TaskFormSheet {
             initialTask: task,
             defaultReminder: remembered ? defaults.reminder : defaultReminder,
             defaultCustomBefore: defaults.customBefore,
-            defaultCategory: defaults.category,
+            // Under a category filter the new task belongs to that category.
+            defaultCategory: category ?? defaults.category,
           )..prefill(initialTitle),
           child: const _TaskFormSheetBody(),
         );
@@ -84,6 +86,10 @@ class _TaskFormSheetBodyState extends State<_TaskFormSheetBody> {
   late final TextEditingController _titleController;
   late final FocusNode _titleFocus;
 
+  /// The checklist step being typed; saved even if Enter was never pressed.
+  final TextEditingController _stepController = TextEditingController();
+  double _dragged = 0;
+
   @override
   void initState() {
     super.initState();
@@ -99,6 +105,7 @@ class _TaskFormSheetBodyState extends State<_TaskFormSheetBody> {
   void dispose() {
     _titleController.dispose();
     _titleFocus.dispose();
+    _stepController.dispose();
     super.dispose();
   }
 
@@ -165,8 +172,11 @@ class _TaskFormSheetBodyState extends State<_TaskFormSheetBody> {
                               style: Theme.of(context).textTheme.bodyMedium,
                             ),
                             const SizedBox(height: 24),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
+                            // Stacks the buttons when the words are long.
+                            OverflowBar(
+                              alignment: MainAxisAlignment.end,
+                              overflowAlignment: OverflowBarAlignment.end,
+                              spacing: 8,
                               children: <Widget>[
                                 TextButton(
                                   onPressed: () =>
@@ -180,7 +190,6 @@ class _TaskFormSheetBodyState extends State<_TaskFormSheetBody> {
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
                                 TextButton(
                                   onPressed: () =>
                                       Navigator.of(context).pop(true),
@@ -202,6 +211,42 @@ class _TaskFormSheetBodyState extends State<_TaskFormSheetBody> {
           },
     );
     return discard ?? false;
+  }
+
+  Future<void> _discardAfterSwipe(TaskFormReady state) async {
+    final bool discard = await _confirmDiscardIfNeeded(state);
+    if (discard && mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  /// Swiping a sheet down closes it without asking [PopScope]. While there
+  /// are unsaved changes this takes the swipe over and asks first.
+  Widget _guardSwipe(TaskFormState state, Widget child) {
+    final TaskFormReady? dirty = state is TaskFormReady && state.isDirty
+        ? state
+        : null;
+    return GestureDetector(
+      onVerticalDragStart: dirty == null ? null : (_) => _dragged = 0,
+      onVerticalDragUpdate: dirty == null
+          ? null
+          : (DragUpdateDetails d) => _dragged += d.delta.dy,
+      onVerticalDragEnd: dirty == null
+          ? null
+          : (DragEndDetails d) {
+              if (_dragged > 80 || (d.primaryVelocity ?? 0) > 500) {
+                unawaited(_discardAfterSwipe(dirty));
+              }
+            },
+      child: child,
+    );
+  }
+
+  void _save(BuildContext context) {
+    final TaskFormCubit cubit = context.read<TaskFormCubit>()
+      ..subtaskAdded(_stepController.text);
+    _stepController.clear();
+    unawaited(cubit.save());
   }
 
   @override
@@ -246,343 +291,352 @@ class _TaskFormSheetBodyState extends State<_TaskFormSheetBody> {
         }
       },
       builder: (BuildContext context, TaskFormState state) {
-        return Padding(
-          padding: EdgeInsets.fromLTRB(8, 0, 8, 8 + bottomInset),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: t.sheet,
-              borderRadius: BorderRadius.circular(38),
-              boxShadow: const <BoxShadow>[
-                BoxShadow(
-                  color: Color(0x1F000000),
-                  blurRadius: 40,
-                  offset: Offset(0, -10),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(38),
-              child: Material(
-                color: Colors.transparent,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    // Drag handle
-                    Center(
-                      child: Container(
-                        margin: const EdgeInsets.only(top: 6, bottom: 6),
-                        width: 36,
-                        height: 5,
-                        decoration: BoxDecoration(
-                          color: t.surface3,
-                          borderRadius: BorderRadius.circular(3),
+        return _guardSwipe(
+          state,
+          Padding(
+            padding: EdgeInsets.fromLTRB(8, 0, 8, 8 + bottomInset),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: t.sheet,
+                borderRadius: BorderRadius.circular(38),
+                boxShadow: const <BoxShadow>[
+                  BoxShadow(
+                    color: Color(0x1F000000),
+                    blurRadius: 40,
+                    offset: Offset(0, -10),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(38),
+                child: Material(
+                  color: Colors.transparent,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      // Drag handle
+                      Center(
+                        child: Container(
+                          margin: const EdgeInsets.only(top: 6, bottom: 6),
+                          width: 36,
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: t.surface3,
+                            borderRadius: BorderRadius.circular(3),
+                          ),
                         ),
                       ),
-                    ),
-                    Flexible(
-                      child: switch (state) {
-                        TaskFormLoading() ||
-                        TaskFormSaveSuccess() ||
-                        TaskFormDeleteSuccess() => const SizedBox(
-                          height: 240,
-                          child: Center(child: CircularProgressIndicator()),
-                        ),
-                        TaskFormLoadFailure(:final message) => Padding(
-                          padding: const EdgeInsets.all(AppTheme.screenPadding),
-                          child: Text(message),
-                        ),
-                        TaskFormReady() => PopScope(
-                          canPop: !state.isDirty,
-                          onPopInvokedWithResult:
-                              (bool didPop, Object? result) async {
-                                if (didPop) {
-                                  return;
-                                }
-                                final bool discard =
-                                    await _confirmDiscardIfNeeded(state);
-                                if (discard && context.mounted) {
-                                  Navigator.of(context).pop();
-                                }
-                              },
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Flexible(
-                                child: SingleChildScrollView(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    AppTheme.screenPadding,
-                                    8,
-                                    AppTheme.screenPadding,
-                                    8,
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: <Widget>[
-                                      // Title field on solid light fill
-                                      Container(
-                                        decoration: BoxDecoration(
-                                          color: t.sheetCard,
-                                          borderRadius: BorderRadius.circular(
-                                            20,
+                      Flexible(
+                        child: switch (state) {
+                          TaskFormLoading() ||
+                          TaskFormSaveSuccess() ||
+                          TaskFormDeleteSuccess() => const SizedBox(
+                            height: 240,
+                            child: Center(child: CircularProgressIndicator()),
+                          ),
+                          TaskFormLoadFailure(:final message) => Padding(
+                            padding: const EdgeInsets.all(
+                              AppTheme.screenPadding,
+                            ),
+                            child: Text(message),
+                          ),
+                          TaskFormReady() => PopScope(
+                            canPop: !state.isDirty,
+                            onPopInvokedWithResult:
+                                (bool didPop, Object? result) async {
+                                  if (didPop) {
+                                    return;
+                                  }
+                                  final bool discard =
+                                      await _confirmDiscardIfNeeded(state);
+                                  if (discard && context.mounted) {
+                                    Navigator.of(context).pop();
+                                  }
+                                },
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Flexible(
+                                  child: SingleChildScrollView(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      AppTheme.screenPadding,
+                                      8,
+                                      AppTheme.screenPadding,
+                                      8,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: <Widget>[
+                                        // Title field on solid light fill
+                                        Container(
+                                          decoration: BoxDecoration(
+                                            color: t.sheetCard,
+                                            borderRadius: BorderRadius.circular(
+                                              20,
+                                            ),
                                           ),
-                                        ),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 16,
-                                          vertical: 4,
-                                        ),
-                                        child: TextField(
-                                          controller: _titleController,
-                                          focusNode: _titleFocus,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                            vertical: 4,
+                                          ),
+                                          child: TextField(
+                                            controller: _titleController,
+                                            focusNode: _titleFocus,
 
-                                          maxLength: 120,
-                                          style: t.sectionTitle,
-                                          decoration: InputDecoration(
-                                            hintText: state.isEdit
-                                                ? context.l10n.taskHint
-                                                : context.l10n.smartHint,
-                                            counterText: '',
-                                            border: InputBorder.none,
-                                            enabledBorder: InputBorder.none,
-                                            focusedBorder: InputBorder.none,
-                                            errorText:
-                                                state.validation.titleError ==
-                                                        null ||
-                                                    !state.isDirty
-                                                ? null
-                                                : context.l10n.domainMessage(
-                                                    state
-                                                        .validation
-                                                        .titleError!,
-                                                  ),
-                                          ),
-                                          textInputAction: TextInputAction.done,
-                                          onChanged: context
-                                              .read<TaskFormCubit>()
-                                              .titleChanged,
-                                        ),
-                                      ),
-                                      if (state.smart != null) ...<Widget>[
-                                        const SizedBox(height: 8),
-                                        _SmartSuggestion(
-                                          smart: state.smart!,
-                                          onApply: () {
-                                            final TaskFormCubit cubit =
-                                                context.read<TaskFormCubit>()
-                                                  ..applySmartInput();
-                                            final TaskFormState next =
-                                                cubit.state;
-                                            if (next is TaskFormReady) {
-                                              _titleController
-                                                  .value = TextEditingValue(
-                                                text: next.title,
-                                                selection:
-                                                    TextSelection.collapsed(
-                                                      offset: next.title.length,
+                                            maxLength: 120,
+                                            style: t.sectionTitle,
+                                            decoration: InputDecoration(
+                                              hintText: state.isEdit
+                                                  ? context.l10n.taskHint
+                                                  : context.l10n.smartHint,
+                                              counterText: '',
+                                              border: InputBorder.none,
+                                              enabledBorder: InputBorder.none,
+                                              focusedBorder: InputBorder.none,
+                                              errorText:
+                                                  state.validation.titleError ==
+                                                          null ||
+                                                      !state.isDirty
+                                                  ? null
+                                                  : context.l10n.domainMessage(
+                                                      state
+                                                          .validation
+                                                          .titleError!,
                                                     ),
+                                            ),
+                                            textInputAction:
+                                                TextInputAction.done,
+                                            onChanged: context
+                                                .read<TaskFormCubit>()
+                                                .titleChanged,
+                                          ),
+                                        ),
+                                        if (state.smart != null) ...<Widget>[
+                                          const SizedBox(height: 8),
+                                          _SmartSuggestion(
+                                            smart: state.smart!,
+                                            onApply: () {
+                                              final TaskFormCubit cubit =
+                                                  context.read<TaskFormCubit>()
+                                                    ..applySmartInput();
+                                              final TaskFormState next =
+                                                  cubit.state;
+                                              if (next is TaskFormReady) {
+                                                _titleController
+                                                    .value = TextEditingValue(
+                                                  text: next.title,
+                                                  selection:
+                                                      TextSelection.collapsed(
+                                                        offset:
+                                                            next.title.length,
+                                                      ),
+                                                );
+                                              }
+                                            },
+                                          ),
+                                        ],
+                                        if (state.validation.dueAtError !=
+                                            null) ...<Widget>[
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            context.l10n.domainMessage(
+                                              state.validation.dueAtError!,
+                                            ),
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color:
+                                                      theme.colorScheme.error,
+                                                ),
+                                          ),
+                                        ],
+                                        if (state.validation.reminderWarning !=
+                                            null) ...<Widget>[
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            context.l10n.domainMessage(
+                                              state.validation.reminderWarning!,
+                                            ),
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color: t.danger,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                          ),
+                                        ],
+                                        if (state
+                                            .showPermissionHelp) ...<Widget>[
+                                          const SizedBox(height: 12),
+                                          _PermissionHelpBanner(
+                                            onOpenSettings: () {
+                                              context
+                                                  .read<TaskFormCubit>()
+                                                  .openSystemSettings();
+                                            },
+                                          ),
+                                        ],
+                                        if (state.submitError !=
+                                            null) ...<Widget>[
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            context.l10n.domainMessage(
+                                              state.submitError!,
+                                            ),
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color:
+                                                      theme.colorScheme.error,
+                                                ),
+                                          ),
+                                        ],
+                                        const SizedBox(height: 20),
+                                        _CategoryChips(
+                                          selected: state.category,
+                                          onSelected: context
+                                              .read<TaskFormCubit>()
+                                              .categoryChanged,
+                                        ),
+                                        const SizedBox(height: 16),
+                                        _DateTimeRow(
+                                          dueAt: state.dueAt,
+                                          onPickDate: () =>
+                                              _pickDate(context, state),
+                                          onPickTime: () =>
+                                              _pickTime(context, state),
+                                        ),
+                                        const SizedBox(height: 20),
+                                        Row(
+                                          children: <Widget>[
+                                            Icon(
+                                              Icons.notifications_none_rounded,
+                                              size: 18,
+                                              color: t.ink2,
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              context.l10n.remindMe,
+                                              style: t.footnote.copyWith(
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 10),
+                                        _ReminderChips(
+                                          selected: state.reminder,
+                                          customBefore: state.customBefore,
+                                          onSelected: (ReminderPreset preset) {
+                                            context
+                                                .read<TaskFormCubit>()
+                                                .reminderChanged(preset);
+                                          },
+                                          onCustom: () async {
+                                            final TaskFormCubit cubit = context
+                                                .read<TaskFormCubit>();
+                                            final Duration? picked =
+                                                await showCustomReminderDialog(
+                                                  context,
+                                                  state.customBefore,
+                                                );
+                                            if (picked != null) {
+                                              unawaited(
+                                                cubit.reminderChanged(
+                                                  ReminderPreset.custom,
+                                                  custom: picked,
+                                                ),
                                               );
                                             }
                                           },
                                         ),
-                                      ],
-                                      if (state.validation.dueAtError !=
-                                          null) ...<Widget>[
-                                        const SizedBox(height: 8),
-                                        Text(
-                                          context.l10n.domainMessage(
-                                            state.validation.dueAtError!,
-                                          ),
-                                          style: theme.textTheme.bodySmall
-                                              ?.copyWith(
-                                                color: theme.colorScheme.error,
-                                              ),
-                                        ),
-                                      ],
-                                      if (state.validation.reminderWarning !=
-                                          null) ...<Widget>[
-                                        const SizedBox(height: 8),
-                                        Text(
-                                          context.l10n.domainMessage(
-                                            state.validation.reminderWarning!,
-                                          ),
-                                          style: theme.textTheme.bodySmall
-                                              ?.copyWith(
-                                                color: t.danger,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                        ),
-                                      ],
-                                      if (state.showPermissionHelp) ...<Widget>[
                                         const SizedBox(height: 12),
-                                        _PermissionHelpBanner(
-                                          onOpenSettings: () {
-                                            context
-                                                .read<TaskFormCubit>()
-                                                .openSystemSettings();
-                                          },
+                                        const SizedBox(height: 16),
+                                        _SectionLabel(
+                                          icon: Icons.repeat_rounded,
+                                          text: context.l10n.repeatLabel,
                                         ),
-                                      ],
-                                      if (state.submitError !=
-                                          null) ...<Widget>[
-                                        const SizedBox(height: 8),
-                                        Text(
-                                          context.l10n.domainMessage(
-                                            state.submitError!,
-                                          ),
-                                          style: theme.textTheme.bodySmall
-                                              ?.copyWith(
-                                                color: theme.colorScheme.error,
-                                              ),
-                                        ),
-                                      ],
-                                      const SizedBox(height: 20),
-                                      _CategoryChips(
-                                        selected: state.category,
-                                        onSelected: context
-                                            .read<TaskFormCubit>()
-                                            .categoryChanged,
-                                      ),
-                                      const SizedBox(height: 16),
-                                      _DateTimeRow(
-                                        dueAt: state.dueAt,
-                                        onPickDate: () =>
-                                            _pickDate(context, state),
-                                        onPickTime: () =>
-                                            _pickTime(context, state),
-                                      ),
-                                      const SizedBox(height: 20),
-                                      Row(
-                                        children: <Widget>[
-                                          Icon(
-                                            Icons.notifications_none_rounded,
-                                            size: 18,
-                                            color: t.ink2,
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            context.l10n.remindMe,
-                                            style: t.footnote.copyWith(
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 10),
-                                      _ReminderChips(
-                                        selected: state.reminder,
-                                        customBefore: state.customBefore,
-                                        onSelected: (ReminderPreset preset) {
-                                          context
-                                              .read<TaskFormCubit>()
-                                              .reminderChanged(preset);
-                                        },
-                                        onCustom: () async {
-                                          final TaskFormCubit cubit = context
-                                              .read<TaskFormCubit>();
-                                          final Duration? picked =
-                                              await showCustomReminderDialog(
-                                                context,
-                                                state.customBefore,
-                                              );
-                                          if (picked != null) {
-                                            unawaited(
-                                              cubit.reminderChanged(
-                                                ReminderPreset.custom,
-                                                custom: picked,
-                                              ),
-                                            );
-                                          }
-                                        },
-                                      ),
-                                      const SizedBox(height: 12),
-                                      const SizedBox(height: 16),
-                                      _SectionLabel(
-                                        icon: Icons.repeat_rounded,
-                                        text: context.l10n.repeatLabel,
-                                      ),
-                                      const SizedBox(height: 10),
-                                      SizedBox(
-                                        height: 44,
-                                        child: ListView(
-                                          scrollDirection: Axis.horizontal,
-                                          children: <Widget>[
-                                            for (final RepeatRule rule
-                                                in RepeatRule
-                                                    .values) ...<Widget>[
-                                              _SelectableChip(
-                                                label: context.l10n.repeatName(
-                                                  rule,
+                                        const SizedBox(height: 10),
+                                        SizedBox(
+                                          height: 44,
+                                          child: ListView(
+                                            scrollDirection: Axis.horizontal,
+                                            children: <Widget>[
+                                              for (final RepeatRule rule
+                                                  in RepeatRule
+                                                      .values) ...<Widget>[
+                                                _SelectableChip(
+                                                  label: context.l10n
+                                                      .repeatName(rule),
+                                                  selected:
+                                                      state.repeat == rule,
+                                                  onTap: () => context
+                                                      .read<TaskFormCubit>()
+                                                      .repeatChanged(rule),
                                                 ),
-                                                selected: state.repeat == rule,
-                                                onTap: () => context
-                                                    .read<TaskFormCubit>()
-                                                    .repeatChanged(rule),
-                                              ),
-                                              const SizedBox(width: 8),
+                                                const SizedBox(width: 8),
+                                              ],
                                             ],
-                                          ],
+                                          ),
                                         ),
-                                      ),
-                                      if (state.isEdit) ...<Widget>[
                                         const SizedBox(height: 16),
                                         _SectionLabel(
                                           icon: Icons.checklist_rounded,
                                           text: context.l10n.subtasksLabel,
                                         ),
                                         const SizedBox(height: 10),
-                                        _SubtasksEditor(items: state.subtasks),
+                                        _SubtasksEditor(
+                                          items: state.subtasks,
+                                          controller: _stepController,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    AppTheme.screenPadding,
+                                    4,
+                                    AppTheme.screenPadding,
+                                    16,
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: <Widget>[
+                                      FilledButton(
+                                        onPressed: state.canSave
+                                            ? () => _save(context)
+                                            : null,
+                                        child: Text(
+                                          state.isEdit
+                                              ? context.l10n.saveChanges
+                                              : context.l10n.save,
+                                        ),
+                                      ),
+                                      if (state.isEdit) ...<Widget>[
+                                        const SizedBox(height: 8),
+                                        TextButton(
+                                          onPressed: state.isSubmitting
+                                              ? null
+                                              : () => context
+                                                    .read<TaskFormCubit>()
+                                                    .delete(),
+                                          style: TextButton.styleFrom(
+                                            foregroundColor: t.danger,
+                                          ),
+                                          child: Text(context.l10n.delete),
+                                        ),
                                       ],
                                     ],
                                   ),
                                 ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  AppTheme.screenPadding,
-                                  4,
-                                  AppTheme.screenPadding,
-                                  16,
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: <Widget>[
-                                    FilledButton(
-                                      onPressed: state.canSave
-                                          ? () => context
-                                                .read<TaskFormCubit>()
-                                                .save()
-                                          : null,
-                                      child: Text(
-                                        state.isEdit
-                                            ? context.l10n.saveChanges
-                                            : context.l10n.save,
-                                      ),
-                                    ),
-                                    if (state.isEdit) ...<Widget>[
-                                      const SizedBox(height: 8),
-                                      TextButton(
-                                        onPressed: state.isSubmitting
-                                            ? null
-                                            : () => context
-                                                  .read<TaskFormCubit>()
-                                                  .delete(),
-                                        style: TextButton.styleFrom(
-                                          foregroundColor: t.danger,
-                                        ),
-                                        child: Text(context.l10n.delete),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                      },
-                    ),
-                  ],
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -639,13 +693,17 @@ class _TaskFormSheetBodyState extends State<_TaskFormSheetBody> {
 
   Future<void> _pickDate(BuildContext context, TaskFormReady state) async {
     final DateTime now = DateTime.now();
+    final DateTime due = DateTimeUtils.startOfDay(state.dueAt);
+    final DateTime first = state.isEdit
+        ? DateTime(now.year - 1)
+        : DateTimeUtils.startOfDay(now);
+    final DateTime last = DateTime(now.year + 5);
     final DateTime? picked = await showDatePicker(
       context: context,
-      initialDate: state.dueAt,
-      firstDate: state.isEdit
-          ? DateTime(now.year - 1)
-          : DateTimeUtils.startOfDay(now),
-      lastDate: DateTime(now.year + 5),
+      initialDate: due,
+      // The picker asserts when the current date is outside its range.
+      firstDate: due.isBefore(first) ? due : first,
+      lastDate: due.isAfter(last) ? due : last,
     );
     if (picked != null && context.mounted) {
       context.read<TaskFormCubit>().dueDateChanged(picked);
@@ -967,26 +1025,19 @@ class _SectionLabel extends StatelessWidget {
 
 /// Checklist editor: tick, remove, and add steps.
 class _SubtasksEditor extends StatefulWidget {
-  const _SubtasksEditor({required this.items});
+  const _SubtasksEditor({required this.items, required this.controller});
 
   final List<Subtask> items;
+  final TextEditingController controller;
 
   @override
   State<_SubtasksEditor> createState() => _SubtasksEditorState();
 }
 
 class _SubtasksEditorState extends State<_SubtasksEditor> {
-  final TextEditingController _controller = TextEditingController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
   void _add() {
-    context.read<TaskFormCubit>().subtaskAdded(_controller.text);
-    _controller.clear();
+    context.read<TaskFormCubit>().subtaskAdded(widget.controller.text);
+    widget.controller.clear();
   }
 
   @override
@@ -1037,7 +1088,7 @@ class _SubtasksEditorState extends State<_SubtasksEditor> {
               const SizedBox(width: 8),
               Expanded(
                 child: TextField(
-                  controller: _controller,
+                  controller: widget.controller,
                   maxLength: 80,
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => _add(),
@@ -1065,37 +1116,6 @@ class _SmartSuggestion extends StatelessWidget {
   final SmartInput smart;
   final VoidCallback onApply;
 
-  String _summary(BuildContext context) {
-    final String locale = context.l10n.localeName;
-    final List<String> parts = <String>[];
-    if (smart.date != null) {
-      final DateTime d = smart.date!;
-      final DateTime now = DateTime.now();
-      if (DateTimeUtils.isSameCalendarDay(d, now)) {
-        parts.add(context.l10n.dateToday);
-      } else if (DateTimeUtils.isSameCalendarDay(
-        d,
-        DateTimeUtils.startOfTomorrow(now),
-      )) {
-        parts.add(context.l10n.dateTomorrow);
-      } else {
-        parts.add(DateFormat('EEE, d MMM', locale).format(d));
-      }
-    }
-    if (smart.hasTime) {
-      final String h = smart.hour.toString().padLeft(2, '0');
-      final String m = (smart.minute ?? 0).toString().padLeft(2, '0');
-      parts.add('$h:$m');
-    }
-    if (smart.category != null) {
-      parts.add(context.l10n.categoryLabel(smart.category!));
-    }
-    if (smart.repeat != null) {
-      parts.add(context.l10n.repeatName(smart.repeat!));
-    }
-    return parts.join(' · ');
-  }
-
   @override
   Widget build(BuildContext context) {
     final Tokens t = context.tokens;
@@ -1116,7 +1136,9 @@ class _SmartSuggestion extends StatelessWidget {
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
-                  context.l10n.smartApply(_summary(context)),
+                  context.l10n.smartApply(
+                    context.l10n.smartSummary(smart, now: DateTime.now()),
+                  ),
                   style: t.callout.copyWith(
                     color: t.violetInk,
                     fontWeight: FontWeight.w600,

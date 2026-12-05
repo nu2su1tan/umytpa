@@ -2,6 +2,10 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:intl/date_symbol_data_local.dart';
+
+import '../../../core/copy/profile_controller.dart';
+import '../../../core/l10n/locale_controller.dart';
 
 import '../../tasks/data/datasources/app_database.dart';
 import '../../tasks/data/repositories/task_repository_impl.dart';
@@ -67,8 +71,21 @@ Future<void> reminderBackgroundHandler(NotificationResponse response) async {
   if (payload == null) {
     return;
   }
+  // This isolate starts empty: date formats and the user's language, name
+  // and tone have to be loaded again.
+  await Future.wait(<Future<void>>[
+    initializeDateFormatting('en'),
+    initializeDateFormatting('ru'),
+    initializeDateFormatting('kk'),
+  ]);
+  final LocaleController locale = await LocaleController.load();
+  final ProfileController profile = await ProfileController.load(
+    recordOpen: false,
+  );
   final LocalReminderScheduler scheduler = LocalReminderScheduler(
     detailsFactory: const NotificationDetailsFactory(),
+    languageCode: () => locale.locale?.languageCode,
+    profile: profile,
   );
   switch (response.actionId) {
     case ReminderActions.iosDismissId:
@@ -80,6 +97,7 @@ Future<void> reminderBackgroundHandler(NotificationResponse response) async {
         title: payload.title,
         body: payload.body,
         delay: ReminderActions.snoozeFor,
+        kind: payload.kind,
       );
     case ReminderActions.doneId:
       final AppDatabase database = AppDatabase();

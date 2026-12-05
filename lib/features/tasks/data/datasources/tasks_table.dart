@@ -30,6 +30,9 @@ class Tasks extends Table {
 
   /// Stored in UTC; `null` while the task is open.
   DateTimeColumn get completedAt => dateTime().nullable()();
+
+  /// The repeating task whose completion created this one.
+  IntColumn get spawnedFrom => integer().nullable()();
 }
 
 /// One finished focus (Pomodoro) session.
